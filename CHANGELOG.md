@@ -1,5 +1,48 @@
 # Changelog
 
+## 2026-12-03
+
+### Fixed
+- **Every 6.1 variant failed in the patch step** (run 124184462717). Two separate causes:
+  - KernelSU+SuSFS variants: `0001-feat-escape-persistent_allow_list-to-kthread.patch` no longer applies to tiann/KernelSU `main`
+    (upstream refactored `kernel/policy/allowlist.c`), and the build ran with errexit, so the first non-applying patch ended the job
+    without any message.
+  - BakaSU+SuSFS variants: `bbrv3.patch` does not apply to Linux 6.1.193, and the exact-version check then stopped the build.
+- A patch that does not apply now prints the reason (`patch --dry-run` output: file and failed hunks) instead of only "skipped".
+- Patch skip lists no longer hold duplicate entries.
+
+### Changed
+- **Optional patches** (`apply_optional_patch_file`): BBRv3 and two KernelSU extras (allowlist escape to kthread, supercalls list
+  entries) no longer stop a build when they do not apply, **including an exact-version build**. The skip is recorded in
+  `optional-skipped-patches.txt` (build artifacts), the job summary, the build metadata and the Telegram message. Every other
+  patch stays required, and the exact-version stop for required patches is unchanged.
+- **BBRv3** has no automatic substitute. The bundled patch is used; when it does not apply the kernel keeps stock BBR v1 and the
+  patch is reported as skipped. A new `BBRV3_BACKPORT_URL` variable (empty by default) can name a patch repository to search for an
+  adapted backport; if one is used, the release notes label it an adaptation.
+- **Patch compatibility record**: `patch-compat.json` and `.github/scripts/patch_compat.py`. A patch declared for other kernels is
+  refused; every patch still has to pass a dry run against the real source tree. Patches without a recorded verification for the
+  built Linux version are counted in the job summary and listed in `patch-compat-report.txt`. No patch is recorded as verified yet.
+- New `KSU_REF` repository variable pins tiann/KernelSU to a commit, tag or branch (a full commit SHA is preferred, see README).
+- Telegram release messages use the Bot API button colours: green for enabled, red for disabled, skipped and NoLTO, blue for the
+  root solution button. Feature chips link to their project and show the version when the build knows it (NoMount, Re:Kernel,
+  Baseband Guard, BBRv3 source).
+- **Feature states are recorded, not assumed.** NTSync, Baseband Guard, MGLRU and BBRv3 are written to the build metadata as
+  `applied`, `skipped` or `not_attempted`, checked against the integration step, the resolved `.config` and the source tree
+  (for example `tcp_plb.c` for BBRv3). Metadata from older builds has no record and shows `Unknown` instead of `Enable`.
+- Telegram retry: the rich message is retried without button colours **only** when Telegram answers with a Bad Request that
+  names the style field. Network errors, timeouts, rate limits and every other failure are not retried that way, so a message that
+  may have been delivered is not posted twice. The plain-document fallback is unchanged. Style stripping touches only button
+  objects.
+- README: `ALLOW_SKIPPED_PATCHES` and `KSU_REF` documented; new "Optional patches" section. `PATCH_ORIGINS.md` is an initial
+  inventory that marks every unverified origin.
+
+### Tests
+- New `tests/test_optional_patches.py`, `tests/test_bbrv3.py`, `tests/test_patch_reporting.py`; extended `tests/test_telegram.py`
+  (retry decisions, button-only style removal, feature states, legacy metadata).
+
+### Not done
+- No real kernel build has been run, so nothing here is validated against real kernel sources.
+
 ## 2026-11-07
 
 ### Added

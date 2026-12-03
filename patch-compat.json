@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "_about": "Which kernel each patch was written for. A patch is only applied after it also passes a dry run against the real source tree (functions.sh: apply_patch_file). Fields: origin and origin_ref (where it comes from; 'not verified' when unknown), adapted (true when it is a backport or adaptation of an upstream change, null when unknown), target_baseline (the source revision it was written against), kernel_min / kernel_below / kernel_max (limits taken from the file name, written as 'major.minor'), verified_versions (exact Linux versions confirmed by a real build, empty until then). A patch that is not listed is applied on the dry run alone and reported as unlisted.",
+  "patches": {
+    "bbrv3.patch": {
+      "origin": "Google BBRv3, series of 20 patches (author header: Mubashir Adnan Qureshi), committed to this repository by ahmed-alnassif",
+      "origin_ref": "not verified",
+      "adapted": null,
+      "target_baseline": "not verified",
+      "verified_versions": []
+    },
+    "0001-feat-throne_tracker-offload-to-kthread.patch": {
+      "origin": "backport of tiann/KernelSU PR #2632, committed by Ahmed Al-Nassif (GKID)",
+      "origin_ref": "tiann/KernelSU#2632",
+      "adapted": true,
+      "target_baseline": "tiann/KernelSU revision not verified",
+      "verified_versions": []
+    },
+    "0001-feat-supercalls-allow-userspace-to-pull-list-entries.patch": {
+      "origin": "backport of tiann/KernelSU PR #3040, committed by Ahmed Al-Nassif (GKID)",
+      "origin_ref": "tiann/KernelSU#3040",
+      "adapted": true,
+      "target_baseline": "tiann/KernelSU revision not verified",
+      "verified_versions": []
+    },
+    "0001-feat-escape-persistent_allow_list-to-kthread.patch": {
+      "origin": "Ahmed Al-Nassif (GKID); no upstream PR verified",
+      "origin_ref": "not verified",
+      "adapted": null,
+      "target_baseline": "tiann/KernelSU main after the allowlist refactor (PR #3418); exact commit not verified",
+      "verified_versions": []
+    },
+    "0001-feat-avc-log-spoofing.patch": {
+      "origin": "Ahmed Al-Nassif (GKID); no upstream PR verified",
+      "origin_ref": "not verified",
+      "adapted": null,
+      "target_baseline": "not verified",
+      "verified_versions": []
+    },
+    "0001-feat-add-multiple-managers.patch": {
+      "origin": "Ahmed Al-Nassif (GKID); no upstream PR verified",
+      "origin_ref": "not verified",
+      "adapted": null,
+      "target_baseline": "not verified",
+      "verified_versions": []
+    },
+    "001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch": {
+      "origin": "Droidspaces community patch (author header: nullptr-t-oss)",
+      "origin_ref": "not verified",
+      "adapted": null,
+      "target_baseline": "not verified",
+      "kernel_below": "6.12",
+      "verified_versions": []
+    },
+    "001.GKI-6.12-or-above-fix_sysvipc_kabi.patch": {
+      "origin": "Droidspaces community patch",
+      "origin_ref": "not verified",
+      "adapted": null,
+      "target_baseline": "not verified",
+      "kernel_min": "6.12",
+      "verified_versions": []
+    },
+    "002.5.10_or_lower_use_android_abi_padding_for_posix_mqueue.patch": {
+      "origin": "Droidspaces community patch (author header: lateautumn233)",
+      "origin_ref": "not verified",
+      "adapted": null,
+      "target_baseline": "not verified",
+      "kernel_max": "5.10",
+      "verified_versions": []
+    }
+  }
+}

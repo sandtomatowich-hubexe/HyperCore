@@ -345,6 +345,8 @@ jobs:
           MM: ${{ inputs.MM }}
           GITHUB_TOKEN: ${{ github.token }}
           BSU_REF: ${{ vars.BSU_REF }}
+          KSU_REF: ${{ vars.KSU_REF }}
+          BBRV3_BACKPORT_URL: ${{ vars.BBRV3_BACKPORT_URL }}
           SUSFS_COMMIT: ${{ vars.SUSFS_COMMIT }}
           BSU_ALLOW_SUSFS_MISMATCH: ${{ vars.BSU_ALLOW_SUSFS_MISMATCH }}
           KSUN_REF: ${{ vars.KSUN_REF }}

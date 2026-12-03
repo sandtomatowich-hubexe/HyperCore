@@ -232,6 +232,66 @@ apply_extra_features() {
     if [ "${ZSTD:-false}" = "true" ]; then VARIANT+="+ZSTD"; fi
 }
 
+# ---------------------------------------------------------------------------------------------------------
+# BBRv3: the bundled patch, or an adapted backport only when one is named explicitly
+# ---------------------------------------------------------------------------------------------------------
+
+# True when the patch would apply to the current tree, by the same methods as apply_patch_file. Changes nothing.
+patch_applies() {
+    local data
+    data="$(cat "$1")" || return 1
+    if echo "$data" | git apply --check - 2>/dev/null; then return 0; fi
+    echo "$data" | patch -p1 --fuzz=3 --batch --forward --dry-run >/dev/null 2>&1
+}
+
+# BBRv3 is only worth having whole. Half of the 20-patch series would not build, so a candidate has to touch every file
+# a complete backport touches.
+bbrv3_looks_complete() {
+    local f="$1" path
+    for path in net/ipv4/tcp_plb.c net/ipv4/tcp_bbr.c include/net/tcp.h net/ipv4/tcp_input.c; do
+        grep -qF "+++ b/$path" "$f" || grep -qF "diff --git a/$path " "$f" || return 1
+    done
+}
+
+# Sets BBRV3_VERSION / BBRV3_REPO (empty when nothing was applied). The bundled patch is the only source used by default.
+# It never gets replaced by someone else's adaptation on its own: an adapted backport is only tried when
+# BBRV3_BACKPORT_URL names a patch repository (an explicit decision, recorded in the release notes as an adaptation of
+# Google's BBRv3). When nothing applies, the kernel keeps stock BBR v1 and the bundled patch is recorded as skipped,
+# with the reason printed, so the patch is reported as unresolved for this kernel.
+apply_bbrv3() {
+    local own="$KERNEL_PATCHES/bbrv3/bbrv3.patch" tmp="${TMPDIR:-/tmp}/bbrv3-backport" cand list sha
+    BBRV3_VERSION="" BBRV3_REPO=""
+    log "Applying BBRv3 patch"
+    if patch_applies "$own" && apply_patch_file "$own"; then
+        BBRV3_VERSION="Google"; BBRV3_REPO="google/bbr"
+        return 0
+    fi
+    warning "The bundled bbrv3.patch does not apply to Linux ${LINUX_VERSION:-$KERNEL_VERSION}"
+    if [ -n "${BBRV3_BACKPORT_URL:-}" ]; then
+        warning "BBRV3_BACKPORT_URL is set: looking for an adapted backport in $BBRV3_BACKPORT_URL"
+        rm -rf "$tmp"
+        if command git clone -q --depth 1 "$BBRV3_BACKPORT_URL" "$tmp" 2>/dev/null; then
+            list="$(find "$tmp" -type f -name '*.patch' \( -ipath '*bbrv3*' -o -ipath '*/bbr/*' \) -not -ipath '*archived*' 2>/dev/null | sort || true)"
+            while IFS= read -r cand; do
+                [ -n "$cand" ] || continue
+                bbrv3_looks_complete "$cand" || continue
+                patch_applies "$cand" || continue
+                apply_patch_file "$cand" || continue
+                sha="$(command git -C "$tmp" rev-parse --short HEAD 2>/dev/null || true)"
+                BBRV3_VERSION="adapted${sha:+ $sha}"
+                BBRV3_REPO="$(printf '%s' "$BBRV3_BACKPORT_URL" | sed -E 's#^https?://github.com/##; s#\.git$##')"
+                success "BBRv3 (adapted backport) applied from ${cand#"$tmp"/}"
+                return 0
+            done < <({ printf '%s\n' "$list" | grep -F -- "$KERNEL_VERSION" || true; printf '%s\n' "$list" | grep -vF -- "$KERNEL_VERSION" || true; })
+            warning "No backport in $BBRV3_BACKPORT_URL applies to this kernel"
+        else
+            warning "Could not fetch $BBRV3_BACKPORT_URL"
+        fi
+    fi
+    PATCH_OPTIONAL=1 apply_patch_file "$own"
+    return 0
+}
+
 # Re-Kernel: built in from Sakion-Team/Re-Kernel (steps from LingLuo17/AnyKernel3)
 apply_rekernel() {
     [ "${REKERNEL:-false}" = "true" ] || return 0
@@ -248,6 +308,7 @@ apply_rekernel() {
     grep -qF 'obj-$(CONFIG_REKERNEL) += rekernel/' "$KSRC/drivers/Makefile" || echo 'obj-$(CONFIG_REKERNEL) += rekernel/' >> "$KSRC/drivers/Makefile"
     sed -i 's|#include <../android/binder_internal.h>|#include "../android/binder_internal.h"|g' "$d/rekernel_binder.c"
     grep -qF '#include <linux/seq_file.h>' "$d/rekernel_binder.c" || sed -i '/#include <linux\/kprobes.h>/a #include <linux/seq_file.h>' "$d/rekernel_binder.c"
+    REKERNEL_VERSION="$(command git -C "$tmp" describe --tags --abbrev=0 2>/dev/null || command git -C "$tmp" rev-parse --short HEAD 2>/dev/null || true)"
     success "Re-Kernel integrated"
     VARIANT+="+REKERNEL"
 }
@@ -317,6 +378,10 @@ write_tg_meta() {
     META_COMMIT="$(command git -C "$KSRC" rev-parse HEAD 2>/dev/null || true)" META_PIN_REQUEST="${KERNEL_PIN_REQUEST:-${KERNEL_EXACT_VERSION:-}}" \
     META_LTO="$LTO" META_COMPILER="${COMPILER_STRING:-}" META_SUSFS="${SUSFS_VERSION:-}" META_LINUX="$LINUX_VERSION" \
     META_VARIANT="$VARIANT" META_OUT="$RELEASE_DIR/${zip%.zip}.meta.json" \
+    META_OPT_SKIPPED="$(sort -u "$WORKDIR/optional-skipped-patches.txt" 2>/dev/null | tr '\n' ',' || true)" \
+    META_NOMOUNT_VER="${NOMOUNT_VERSION:-}" META_REKERNEL_VER="${REKERNEL_VERSION:-}" META_BBG_VER="${BBG_VERSION:-}" \
+    META_BBRV3_VER="${BBRV3_VERSION:-}" META_BBRV3_REPO="${BBRV3_REPO:-}" \
+    META_FEATURE_STATUS="$(cat "$WORKDIR/feature-status.txt" 2>/dev/null | tr '\n' ',' || true)" \
     python3 - <<'PY'
 import json, os
 e = os.environ.get
@@ -333,6 +398,15 @@ meta = {
         "rekernel": flag("REKERNEL"), "zstd": flag("ZSTD"), "lz4kd": flag("LZ4KD"),
         "mm": "+MM" in (e("META_VARIANT") or ""),
     },
+    # Optional patches that did not apply to this kernel/root combination (the build went on without them)
+    "skipped_optional": [x for x in (e("META_OPT_SKIPPED") or "").split(",") if x],
+    # Versions of the integrated projects, where the build could read them (tag, else short commit)
+    "feature_versions": {k: v for k, v in (("nomount", e("META_NOMOUNT_VER")), ("rekernel", e("META_REKERNEL_VER")),
+                                           ("baseband_guard", e("META_BBG_VER")), ("bbrv3", e("META_BBRV3_VER"))) if v},
+    # What the build recorded for the features it integrates itself: applied / skipped / not_attempted
+    "feature_status": dict(x.split("=", 1) for x in (e("META_FEATURE_STATUS") or "").split(",") if "=" in x),
+    # Repository a feature really came from when it is not the default one (BBRv3: Google's, or WildKernels' backport)
+    "feature_repos": {k: v for k, v in (("bbrv3", e("META_BBRV3_REPO")),) if v},
 }
 try:
     # Who controls the source and which external project it comes from, so notifications never present an upstream
@@ -514,18 +588,71 @@ record_patch_sources() {
 # Patches that were skipped because they do not apply. Normally only reported; with an exact kernel
 # version they are an error, because a silently missing patch means a silently missing feature.
 report_skipped_patches() {
+    local o="$WORKDIR/optional-skipped-patches.txt" c="$WORKDIR/patch-compat-report.txt" unver
+    if [ -s "$o" ]; then
+        sort -u "$o" > "$RELEASE_DIR/optional-skipped-patches.txt"
+        {
+            echo "### Optional patches that did not apply"
+            echo "The build continued without them."
+            sed 's/^/- /' "$RELEASE_DIR/optional-skipped-patches.txt"
+        } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        warning "Optional patches that did not apply: $(tr '\n' ' ' < "$RELEASE_DIR/optional-skipped-patches.txt")"
+    fi
+    if [ -s "$c" ]; then
+        sort -u "$c" > "$RELEASE_DIR/patch-compat-report.txt"
+        unver="$(awk -F'|' '$2=="applied" && $3!="verified"' "$RELEASE_DIR/patch-compat-report.txt" | wc -l)"
+        if [ "$unver" -gt 0 ]; then
+            {
+                echo "### Patch compatibility"
+                echo "$unver patches applied (each passed a dry run against the source tree) without a recorded verification for Linux ${LINUX_VERSION:-unknown}. Per patch: patch-compat-report.txt in the artifacts; the record is patch-compat.json."
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        fi
+    fi
     local f="$WORKDIR/skipped-patches.txt"
     [ -s "$f" ] || return 0
-    cp "$f" "$RELEASE_DIR/skipped-patches.txt"
+    sort -u "$f" > "$RELEASE_DIR/skipped-patches.txt"
     {
         echo "### Patches that did not apply"
-        sort -u "$f" | sed 's/^/- /'
+        sed 's/^/- /' "$RELEASE_DIR/skipped-patches.txt"
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-    warning "Patches that did not apply: $(sort -u "$f" | tr '\n' ' ')"
+    warning "Patches that did not apply: $(tr '\n' ' ' < "$RELEASE_DIR/skipped-patches.txt")"
     if [ -n "${KERNEL_EXACT_VERSION:-}" ] && [ "${ALLOW_SKIPPED_PATCHES:-false}" != "true" ]; then
         error "Linux $KERNEL_EXACT_VERSION was requested and the patches above do not apply to it. Pin SUSFS with SUSFS_COMMIT, pick another version, or set the ALLOW_SKIPPED_PATCHES variable to true to build without them."
         exit 1
     fi
+}
+
+# Record what really ended up in the kernel, so the release notes do not assume it. Called once the config has been
+# generated ($OUTDIR/.config). Writes "name=state" lines for write_tg_meta:
+#   applied        the integration step succeeded and the resolved config / source tree confirms it
+#   skipped        the build tried, and the evidence is missing
+#   not_attempted  not tried for this kernel or variant
+record_feature_status() {
+    local cfg="$OUTDIR/.config" out="$WORKDIR/feature-status.txt" st
+    : > "$out"
+    has() { grep -q "^$1=y" "$cfg" 2>/dev/null; }
+
+    # NTSync: patched in for kernels below 6.12 only (NTSYNC_PATCHED is set by build.sh when both patches applied)
+    if kernel_version_lt "$KERNEL_VERSION" "6.12"; then
+        st=skipped; [ "${NTSYNC_PATCHED:-}" = "1" ] && has CONFIG_NTSYNC && st=applied
+    else
+        st=not_attempted
+    fi
+    echo "ntsync=$st" >> "$out"
+
+    # Baseband Guard: setup script ran (BBG_SETUP_OK) and the option survived into the resolved config
+    st=skipped; [ "${BBG_SETUP_OK:-}" = "1" ] && has CONFIG_BBG && st=applied
+    echo "baseband_guard=$st" >> "$out"
+
+    # BBRv3: a patch was applied (BBRV3_VERSION is set only then), its new file exists, and BBR is built in
+    st=skipped
+    [ -n "${BBRV3_VERSION:-}" ] && [ -f "$KSRC/net/ipv4/tcp_plb.c" ] && has CONFIG_TCP_CONG_BBR && st=applied
+    echo "bbrv3=$st" >> "$out"
+
+    # MGLRU: no patch of its own, so the resolved config is the evidence
+    st=skipped; has CONFIG_LRU_GEN && has CONFIG_LRU_GEN_ENABLED && st=applied
+    echo "mglru=$st" >> "$out"
+    unset -f has
 }
 
 # ---------------------------------------------------------------------------------------------------------

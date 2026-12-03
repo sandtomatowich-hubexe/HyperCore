@@ -210,7 +210,45 @@ generate_gh_changelog() {
         > "$output"
 }
 
+# Status of a patch for the kernel being built, from patch-compat.json: "verified|", "unverified|why",
+# "incompatible|why" or "unlisted|why". Never fails the build by itself.
+patch_compat_status() {
+    local out
+    out="$(python3 "${WORKDIR:-.}/.github/scripts/patch_compat.py" check "$1" "${LINUX_VERSION:-}" 2>/dev/null)" || out=""
+    printf '%s\n' "${out:-unlisted|compatibility check unavailable}"
+}
+
+# One line per patch for the release notes: name|result|compatibility|detail (see report_skipped_patches)
+_patch_report() {
+    printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >> "${WORKDIR:-.}/patch-compat-report.txt"
+}
+
+# Apply a patch (file path, patch text, or stdin). A patch that patch-compat.json declares for other kernels than
+# the one being built is refused; everything else must pass a dry run against the real source tree first.
+# Returns 1 for a patch that was not applied, except an optional one (see apply_optional_patch_file).
 apply_patch_file() {
+    local pname="patch from stdin or data" compat status detail rc=0
+    [[ -n "${1:-}" && -f "${1:-}" ]] && pname="$(basename "$1")"
+    compat="$(patch_compat_status "$pname")"
+    status="${compat%%|*}"
+    detail="${compat#*|}"
+    if [[ "$status" == "incompatible" ]]; then
+        error "$pname is not for this kernel: $detail"
+        _patch_failed "$pname" "" "$detail" || rc=$?
+        _patch_report "$pname" "skipped" "$status" "$detail"
+        return $rc
+    fi
+    _PATCH_RESULT=applied
+    _apply_patch_core "$@" || rc=$?
+    if [[ "$rc" -ne 0 || "${_PATCH_RESULT:-}" == "skipped" ]]; then
+        _patch_report "$pname" "skipped" "$status" "$detail"
+    else
+        _patch_report "$pname" "applied" "$status" "$detail"
+    fi
+    return $rc
+}
+
+_apply_patch_core() {
     local patch="$1"
     local patch_data=""
     local pname="patch from stdin or data"
@@ -244,8 +282,8 @@ apply_patch_file() {
             return 0
         fi
         error "Failed to apply patch"
-        echo "$pname" >> "${WORKDIR:-.}/skipped-patches.txt"
-        return 1
+        _patch_failed "$pname" "$patch_data"
+        return $?
     fi
 
     if echo "$patch_data" | patch -p1 --fuzz=3 --batch -R --dry-run >/dev/null 2>&1; then
@@ -254,8 +292,38 @@ apply_patch_file() {
     fi
 
     warning "Skipping: patch does not apply in either direction"
-    echo "$pname" >> "${WORKDIR:-.}/skipped-patches.txt"
+    _patch_failed "$pname" "$patch_data"
+    return $?
+}
+
+# A patch did not apply. Show why (which files and hunks), so the log says what drifted instead of only
+# "skipped", and record it. Optional patches (PATCH_OPTIONAL=1, see apply_optional_patch_file) go to their own
+# list and do not fail the step; everything else is listed in skipped-patches.txt and fails as before.
+_patch_failed() {
+    local pname="$1" patch_data="$2" reason="${3:-}" why="" list
+    _PATCH_RESULT=skipped
+    if [[ -n "$patch_data" ]]; then
+        # "|| true": patch exits non-zero here by definition, and the build runs with errexit and pipefail
+        why="$(echo "$patch_data" | patch -p1 --fuzz=3 --batch --forward --dry-run 2>&1 | head -n 12 | sed 's/^/        /')" || true
+    fi
+    [[ -n "$why" ]] && printf '%s\n' "    why $pname does not apply:" "$why" >&2
+    [[ -n "$reason" ]] && printf '%s\n' "    why $pname was not applied: $reason" >&2
+    if [[ "${PATCH_OPTIONAL:-}" == "1" ]]; then
+        list="${WORKDIR:-.}/optional-skipped-patches.txt"
+        grep -qxF -- "$pname" "$list" 2>/dev/null || echo "$pname" >> "$list"
+        warning "$pname is optional; continuing without it"
+        return 0
+    fi
+    list="${WORKDIR:-.}/skipped-patches.txt"
+    grep -qxF -- "$pname" "$list" 2>/dev/null || echo "$pname" >> "$list"
     return 1
+}
+
+# Like apply_patch_file, for patches that add a convenience or an extra feature and are not needed for a
+# working kernel (BBRv3, KernelSU list/supercall extras). When one drifts against a newer upstream it is
+# reported in the job summary and in Telegram, and the build carries on without it.
+apply_optional_patch_file() {
+    PATCH_OPTIONAL=1 apply_patch_file "$@"
 }
 
 apply_kernel_patches() {

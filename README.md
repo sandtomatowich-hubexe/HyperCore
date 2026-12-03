@@ -189,9 +189,11 @@ works.
    | `KERNEL_REPO_<base>`, `KERNEL_BRANCH_<base>` | Kernel source for any base, written `5_10`, `5_15`, `6_1`, `6_6`, `6_12` |
    | `KERNEL_BRAND` | Prefix of the zip names (default `GKI`) |
    | `ANYKERNEL_REPO` | Your AnyKernel3 repository |
-   | `BSU_REF`, `KSUN_REF`, `KSUN_REPO`, `FINA_REF` | Pin a root fork to another branch, tag or repository |
+   | `KSU_REF` | Pins tiann/KernelSU, used by the KernelSU variants, to a commit, tag or branch. Prefer a full 40-character commit SHA: a tag or branch can move, a SHA cannot, so the build stays reproducible. Its purpose is to keep KernelSU on a revision the project's own KernelSU patches in `patches/` were written for. The build stops if the value does not exist in the repository |
+   | `BSU_REF`, `KSUN_REF`, `KSUN_REPO`, `FINA_REF` | Pin another root fork to a branch, tag or repository |
+   | `BBRV3_BACKPORT_URL` | Empty by default. A patch repository to search for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply; see [Optional patches](#optional-patches) |
    | `SUSFS_COMMIT` | Pin susfs4ksu to one commit for every variant (default: the branch tip) |
-   | `ALLOW_SKIPPED_PATCHES` | `true` lets an exact-version build continue when some patches do not apply |
+   | `ALLOW_SKIPPED_PATCHES` | `true` lets an exact-version build continue when a required patch does not apply. It has no effect on optional patches, see [Optional patches](#optional-patches) |
    | `BSU_ALLOW_SUSFS_MISMATCH` | `true` removes BakaSU's own SUSFS version guard. Off by default, because it can produce a kernel that builds but misbehaves |
 
 4. Optional repository secrets for Telegram: `BOT_TOKEN`, `CHAT_ID`, `TOPIC_ID`. See [Telegram releases](#telegram-releases).
@@ -328,12 +330,34 @@ and susfs4ksu commit to the job summary, and the release notes show the kernel a
 | Area | Behaviour with an exact version |
 |---|---|
 | SUSFS | The patch matches the susfs4ksu branch tip. For an older release, pin a matching revision with `SUSFS_COMMIT` |
-| Kernel patches (BBRv3, NTSync, DroidSpaces, KernelSU hooks) | Applied with the same fuzz as always. A patch that does not apply is listed in the job summary. With an exact version the build then **stops**, so a feature is never silently missing. Set the variable `ALLOW_SKIPPED_PATCHES` to `true` to build without those patches |
+| Kernel patches (NTSync, DroidSpaces, KernelSU hooks, BBRv3) | Every patch is dry-run against the real source tree before it is applied, and refused when `patch-compat.json` declares it for other kernels than the one being built. A required patch that does not apply is listed in the job summary and, with an exact version, the build then **stops**, so a feature is never silently missing. Set the variable `ALLOW_SKIPPED_PATCHES` to `true` to build without those patches. Optional patches are the exception, see [Optional patches](#optional-patches). No patch is treated as compatible with a kernel version only because it applies to another one |
 | LZ4KD | Needs zram patches for that release in SukiSU_patch; the build stops with a message if they are missing |
 | 6.1 | Built from the device repository, so only releases present in its history exist, and older ones may predate its device patches |
 | Other lines | Android Common Kernel history; the first fetch is larger than a normal clone |
 
 Default builds (empty `KERNEL_EXACT_VERSION`) behave exactly as before: skipped patches are only reported, not fatal.
+
+## Optional patches
+
+Three patches add an extra and are not needed for a working kernel: `bbrv3.patch` (BBRv3; without it the kernel keeps stock
+BBR v1) and, for the KernelSU variants, `0001-feat-escape-persistent_allow_list-to-kthread.patch` and
+`0001-feat-supercalls-allow-userspace-to-pull-list-entries.patch`. Every other patch is required.
+
+An optional patch that does not apply is skipped, the reason (the failed hunks) is printed in the log, and the skip is recorded
+in `optional-skipped-patches.txt` (build artifacts, one entry per patch), in the job summary, in the build metadata, and in the
+Telegram message (the rich message and the plain fallback). It does not stop the build, **also not with an exact kernel
+version**: the exact-version stop applies to required patches only, and the skip is never silent. A required patch is not
+affected by any of this.
+
+`bbrv3.patch` is the only BBRv3 source used. The variable `BBRV3_BACKPORT_URL` can name a patch repository to try an adapted
+backport when the bundled patch does not apply; it is empty by default, and the release notes then say the BBRv3 came from an
+adaptation.
+
+**Patch compatibility.** `patch-compat.json` records, per patch, its origin, the baseline it was written against and the kernel
+range and exact Linux versions it is known for. `verified_versions` stays empty until a real build has confirmed a version.
+A patch outside its declared range is refused; a listed patch without a verification for the kernel being built, and a patch
+that is not listed, are applied only after the dry run passes and are counted in the job summary and in
+`patch-compat-report.txt`. See [PATCH_ORIGINS.md](PATCH_ORIGINS.md).
 
 ## Telegram releases
 
@@ -343,14 +367,19 @@ When a run finishes, your bot posts every kernel as its own message.
 
 - a table with the kernel version, a link to the kernel source and branch, the toolchain, and the LTO mode;
 - a second table with the feature switches: Mountless Engine (NoMount), Droidspaces, Re:Kernel, NTSync, Baseband Guard,
-  LZ4+ZSTD, LZ4KD and MGLRU, each shown as Enable or Disable;
+  LZ4+ZSTD, LZ4KD, MGLRU and BBRv3. Enabled is green, disabled and skipped are red. A chip links to the project and shows its
+  version when the build knows it. NTSync, Baseband Guard, MGLRU and BBRv3 are shown from what the build recorded (applied,
+  skipped, not attempted), checked against the resolved kernel config and source tree. Metadata from older builds has no
+  record, and those rows read Unknown instead of Enable. A "Skipped patches" row appears when an optional patch was left out;
 - a button for the root solution with its version and the SUSFS version, linking to the project;
 - buttons for the Release, the CI run and the commit;
 - the kernel zip itself, attached as a file.
 
 These are Telegram **rich messages** (Bot API 10.3). They need a recent Telegram client to display. If Telegram refuses
 the rich message for any reason, the bot sends the same information as a normal file with a text caption, so the zip
-always arrives. If part of the build failed, an extra message tells you so and links to the run.
+always arrives. Only when Telegram explicitly rejects the button colours does the bot retry the rich message once without
+them; a network error, timeout, rate limit or any other refusal is not retried that way, so a message that may already have
+been delivered is not posted twice. If part of the build failed, an extra message tells you so and links to the run.
 
 **Setup**
 

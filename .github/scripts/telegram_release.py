@@ -70,18 +70,80 @@ def cell(text):
     return {"text": text, "align": "left", "valign": "middle"}
 
 
-def chip(label, url=None):
-    """A button shown inline in a table cell: a link chip, or a greyed-out value chip."""
+def chip(label, url=None, style=None):
+    """A button shown inline in a table cell: a link chip, or a value chip that does nothing when tapped.
+
+    style is the Bot API button colour: "primary" (blue), "success" (green) or "danger" (red). Without one,
+    Telegram draws the chip in its plain grey/default look, which is why unstyled chips look flat.
+    """
     b = {"text": label}
     if url:
         b["url"] = url
     else:
         b["disabled"] = {}
+    if style:
+        b["style"] = style
     return {"type": "button", "button": b}
 
 
-def onoff(v):
-    return chip("Enable" if v else "Disable")
+def onoff(v, url=None, label=None):
+    """Green "Enable" or red "Disable". With a url the green chip becomes a link to the project."""
+    if v:
+        return chip(label or "Enable", url, "success")
+    return chip("Disable", None, "danger")
+
+
+# Where each integrated feature comes from, so the chip can link to it (see CREDITS.md)
+FEATURE_REPO = {
+    "nomount": "maxsteeel/nomount",
+    "droidspaces": "ravindu644/Droidspaces-OSS",
+    "rekernel": "Sakion-Team/Re-Kernel",
+    "ntsync": "WildKernels/kernel_patches",
+    "baseband_guard": "vc-teahouse/Baseband-guard",
+    "lz4kd": "ShirkNeko/SukiSU_patch",
+    "bbrv3": "google/bbr",
+}
+
+
+def feature_chip(meta, key, enabled, shown_when_on="Enable"):
+    """A feature switch taken from the variant's own settings. Enabled: green, linking to the project and showing its
+    version when the build knew it. Disabled: red."""
+    if not enabled:
+        return onoff(False)
+    ver = (meta.get("feature_versions") or {}).get(key, "")
+    repo = (meta.get("feature_repos") or {}).get(key) or FEATURE_REPO.get(key)
+    label = (f"{shown_when_on} {ver}" if shown_when_on != "Enable" else ver) if ver else shown_when_on
+    return onoff(True, f"https://github.com/{repo}" if repo else None, label or "Enable")
+
+
+# What the build recorded for a feature it integrates itself (build.sh: record_feature_status):
+#   applied        integrated, and the resolved kernel config confirms it
+#   skipped        the build tried, and it did not end up integrated
+#   not_attempted  not tried for this kernel or variant
+FEATURE_STATES = ("applied", "skipped", "not_attempted")
+
+
+def feature_state(meta, key):
+    """The recorded state, or None for metadata written before states were recorded. For those only a skip that
+    was recorded (skipped_optional) is known; anything else stays unknown rather than being assumed enabled."""
+    state = (meta.get("feature_status") or {}).get(key)
+    if state in FEATURE_STATES:
+        return state
+    if key == "bbrv3" and any("bbrv3" in x for x in meta.get("skipped_optional") or []):
+        return "skipped"
+    return None
+
+
+def status_chip(meta, key):
+    """Green and linked when applied, red when skipped, plain when not attempted or not known."""
+    state = feature_state(meta, key)
+    if state == "applied":
+        return feature_chip(meta, key, True)
+    if state == "skipped":
+        return chip("Skipped", None, "danger")
+    if state == "not_attempted":
+        return chip("Not attempted")
+    return chip("Unknown")
 
 
 def toolchain(raw):
@@ -150,25 +212,31 @@ def build_blocks(meta, zip_path, attach):
         if up_branch:
             t1.append([cell("Upstream branch"), cell(chip(up_branch, up_branch_url))])
     t1.append([cell("Toolchain"), cell(toolchain(meta.get("compiler")))])
-    t1.append([cell("LTO"), cell(chip(lto_label(meta.get("lto"))))])
+    lto = lto_label(meta.get("lto"))
+    t1.append([cell("LTO"), cell(chip(lto, None, "danger" if lto == "NoLTO" else "success"))])
 
+    skipped_patches = sorted(set(meta.get("skipped_optional") or []))
     t2 = [
-        [cell("Mountless Engine"), cell(chip("NoMount" if ft.get("nomount") else "None"))],
-        [cell("Droidspaces"), cell(onoff(ft.get("droidspaces")))],
-        [cell("Re:Kernel"), cell(onoff(ft.get("rekernel")))],
-        [cell("NTSync"), cell(onoff(True))],
-        [cell("Baseband Guard"), cell(onoff(True))],
+        [cell("Mountless Engine"),
+         cell(feature_chip(meta, "nomount", ft.get("nomount"), "NoMount") if ft.get("nomount") else chip("None", None, "danger"))],
+        [cell("Droidspaces"), cell(feature_chip(meta, "droidspaces", ft.get("droidspaces")))],
+        [cell("Re:Kernel"), cell(feature_chip(meta, "rekernel", ft.get("rekernel")))],
+        [cell("NTSync"), cell(status_chip(meta, "ntsync"))],
+        [cell("Baseband Guard"), cell(status_chip(meta, "baseband_guard"))],
         [cell("LZ4+ZSTD"), cell(onoff(ft.get("zstd")))],
-        [cell("LZ4KD"), cell(onoff(ft.get("lz4kd")))],
-        [cell("MGLRU"), cell(onoff(True))],
+        [cell("LZ4KD"), cell(feature_chip(meta, "lz4kd", ft.get("lz4kd")))],
+        [cell("MGLRU"), cell(status_chip(meta, "mglru"))],
+        [cell("BBRv3"), cell(status_chip(meta, "bbrv3"))],
     ]
+    if skipped_patches:
+        t2.append([cell("Skipped patches"), cell(chip(f"{len(skipped_patches)} optional", None, "danger"))])
     blocks = [
         {"type": "table", "cells": t1, "is_bordered": True, "is_compact": True},
         {"type": "table", "cells": t2, "is_bordered": True, "is_compact": True},
     ]
     label, url = root_label(meta)
     if label and url:
-        blocks.append({"type": "buttons", "buttons": [{"text": label, "url": url}], "align": "center"})
+        blocks.append({"type": "buttons", "buttons": [{"text": label, "url": url, "style": "primary"}], "align": "center"})
     links = []
     if E("RELEASE_URL"):
         links.append({"text": "Release", "url": E("RELEASE_URL")})
@@ -182,8 +250,40 @@ def build_blocks(meta, zip_path, attach):
     return blocks
 
 
-def send_rich(meta, zip_path, silent):
+def _plain_button(b):
+    return {k: v for k, v in b.items() if k != "style"} if isinstance(b, dict) else b
+
+
+def strip_styles(node):
+    """The same blocks without button colours. Only the "style" of Telegram button objects is removed: the object under
+    "button" (a chip in a table cell) and the items of "buttons" (a row of link buttons). Any other "style" key stays."""
+    if isinstance(node, dict):
+        out = {}
+        for k, v in node.items():
+            if k == "button":
+                out[k] = _plain_button(v)
+            elif k == "buttons" and isinstance(v, list):
+                out[k] = [_plain_button(b) for b in v]
+            else:
+                out[k] = strip_styles(v)
+        return out
+    if isinstance(node, list):
+        return [strip_styles(x) for x in node]
+    return node
+
+
+def is_style_rejection(desc):
+    """True only when Telegram itself refused the message because of the button style field: an API "Bad Request" that
+    names the style. Network errors, timeouts ("no JSON reply"), rate limits, server errors and every other refusal
+    return False, because there the first request may already have been delivered and a retry could post twice."""
+    d = desc or ""
+    return d.startswith("Bad Request") and re.search(r"\bstyle\b", d, re.I) is not None
+
+
+def send_rich(meta, zip_path, silent, styled=True):
     blocks = build_blocks(meta, zip_path, "kernelzip")
+    if not styled:
+        blocks = strip_styles(blocks)
     fields = common({"rich_message": json.dumps({"blocks": blocks, "skip_entity_detection": True}),
                      "disable_notification": "true" if silent else "false"})
     return call("sendRichMessage", fields, ("kernelzip", zip_path))
@@ -207,6 +307,12 @@ def fallback_caption(meta):
     lines.append("Droidspaces {} | Re:Kernel {} | NoMount {} | LZ4+ZSTD {} | LZ4KD {}".format(
         onoff_s(ft.get("droidspaces")), onoff_s(ft.get("rekernel")), onoff_s(ft.get("nomount")),
         onoff_s(ft.get("zstd")), onoff_s(ft.get("lz4kd"))))
+    labels = (("ntsync", "NTSync"), ("baseband_guard", "Baseband Guard"), ("mglru", "MGLRU"), ("bbrv3", "BBRv3"))
+    not_in = [n for k, n in labels if feature_state(meta, k) == "skipped"]
+    if not_in:
+        lines.append("Not integrated: " + html.escape(", ".join(not_in)))
+    if meta.get("skipped_optional"):
+        lines.append("Skipped (did not apply): " + html.escape(", ".join(sorted(set(meta["skipped_optional"])))))
     links = []
     for name, key in (("Release", "RELEASE_URL"), ("CI", "RUN_URL"), ("Commit", "COMMIT_URL")):
         if E(key):
@@ -231,6 +337,7 @@ def main():
     result = E("BUILD_RESULT", "success")
     failed = False
     rich_ok = True
+    styled_ok = True
 
     for i, z in enumerate(zips):
         name = os.path.basename(z)
@@ -242,7 +349,12 @@ def main():
         meta = load_meta(z)
         silent = i > 0
         if rich_ok:
-            ok, desc = send_rich(meta, z, silent)
+            ok, desc = send_rich(meta, z, silent, styled=styled_ok)
+            if not ok and styled_ok and is_style_rejection(desc):
+                # Telegram refused the button colours themselves, so nothing was posted: try once without them
+                print(f"::warning::sendRichMessage rejected the button colours ({desc}); retrying without colours")
+                styled_ok = False
+                ok, desc = send_rich(meta, z, silent, styled=False)
             if not ok:
                 print(f"::warning::sendRichMessage failed ({desc}); falling back to plain documents")
                 rich_ok = False

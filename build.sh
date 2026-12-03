@@ -173,8 +173,7 @@ if ! kernel_version_eq "$KERNEL_VERSION" "6.1"; then
 fi
 
 
-log "Applying BBRv3 patch"
-apply_patch_file $KERNEL_PATCHES/bbrv3/bbrv3.patch
+apply_bbrv3
 
 
 if kernel_version_lt "$KERNEL_VERSION" "6.12"; then
@@ -186,11 +185,14 @@ if kernel_version_lt "$KERNEL_VERSION" "6.12"; then
   else
     apply_ntsync_compat_patch "$KERNEL_KMI"
   fi
+  NTSYNC_PATCHED=1
   success "NTSync patches applied"
 fi
 
 log "BBG included"
 wget -qO- "https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh" | bash
+BBG_SETUP_OK=1
+BBG_VERSION="$(command git -C "$KSRC/Baseband-guard" describe --tags --abbrev=0 2>/dev/null || command git -C "$KSRC/Baseband-guard" rev-parse --short HEAD 2>/dev/null || true)"
 sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' "security/Kconfig"
 
 if [ "$KSU" = "no" ] || [ "$KSU" = "vnlto" ] || [ "$No_DS" = "true" ]; then
@@ -298,6 +300,11 @@ if [ "$KSU" = "KSU" ]; then
   if susfs_included; then
     VARIANT+="+Multiple-Managers"
     git clone "https://github.com/tiann/KernelSU" && echo "[+] Repository cloned."
+    # KSU_REF pins KernelSU to a commit, tag or branch. Upstream main moves fast and the KernelSU patches below are written
+    # against one revision of it, so pin it when a new upstream commit makes a patch stop applying.
+    if [ -n "${KSU_REF:-}" ]; then
+      git -C KernelSU checkout -q "$KSU_REF" && echo "[+] KernelSU pinned to $KSU_REF" || { error "KSU_REF '$KSU_REF' not found in tiann/KernelSU"; exit 1; }
+    fi
     clone_susfs
 
     cd KernelSU
@@ -307,8 +314,8 @@ if [ "$KSU" = "KSU" ]; then
     apply_patch_file "$PATCHES_DIR/0001-feat-add-multiple-managers.patch"
     #apply_patch_file "$PATCHES_DIR/0001-feat-throne_tracker-offload-to-kthread.patch"
     apply_patch_file "$SUSFS_PATCHES/KernelSU/10_enable_susfs_for_ksu.patch"
-    apply_patch_file "$PATCHES_DIR/0001-feat-escape-persistent_allow_list-to-kthread.patch"
-    apply_patch_file "$PATCHES_DIR/0001-feat-supercalls-allow-userspace-to-pull-list-entries.patch"
+    apply_optional_patch_file "$PATCHES_DIR/0001-feat-escape-persistent_allow_list-to-kthread.patch"
+    apply_optional_patch_file "$PATCHES_DIR/0001-feat-supercalls-allow-userspace-to-pull-list-entries.patch"
     sed -i "/    git pull && echo \"\[+\] Repository updated.\"/d" "kernel/setup.sh"
     git config --global user.email "ci@localhost"
     git config --global user.name "gkid-ci"
@@ -340,6 +347,7 @@ echo "VARIANT=$VARIANT" >> $GITHUB_ENV
 if [ "$NM" = "true" ]; then
   log "Applying NoMount"
   curl "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh" | bash -s master
+  NOMOUNT_VERSION="$(command git -C "$KSRC/NoMount" describe --tags --abbrev=0 2>/dev/null || command git -C "$KSRC/NoMount" rev-parse --short HEAD 2>/dev/null || true)"
 fi
 echo "::endgroup::"
 set +eo pipefail
@@ -401,6 +409,7 @@ KMI_CHECK="$WORKDIR/py/kmi-check-6.x.py"
 echo "::group::[*] Generating config"
 make ${MAKE_ARGS[@]} "$KERNEL_DEFCONFIG"
 echo "::endgroup::"
+record_feature_status
 
 if susfs_included; then
 
