@@ -106,9 +106,9 @@ FULL = dict(EXTERNAL, lto="noneLTO",
 class Colours(unittest.TestCase):
     """Chips without a style are drawn flat grey; the status chips must carry the Bot API colours."""
 
-    def test_enabled_features_are_green_and_disabled_ones_red(self):
+    def test_enabled_features_are_blue_when_linked_and_disabled_ones_red(self):
         f = features(dict(FULL, features={"droidspaces": False, "rekernel": True}))
-        self.assertEqual(f["Re:Kernel"]["style"], "success")
+        self.assertEqual(f["Re:Kernel"]["style"], "primary")  # a link to the project is highlighted blue
         self.assertEqual(f["Droidspaces"]["style"], "danger")
         self.assertEqual(f["Droidspaces"]["text"], "Disable")
 
@@ -254,10 +254,12 @@ class FeatureStates(unittest.TestCase):
     def status(self, **states):
         return features(dict(FULL, feature_status=states))
 
-    def test_applied_is_green(self):
+    def test_applied_is_highlighted(self):
         f = self.status(ntsync="applied", baseband_guard="applied", bbrv3="applied", mglru="applied")
-        for name in ("NTSync", "Baseband Guard", "MGLRU", "BBRv3"):
-            self.assertEqual(f[name]["style"], "success", name)
+        for name in ("NTSync", "Baseband Guard", "BBRv3"):  # these link to their project: blue
+            self.assertEqual(f[name]["style"], "primary", name)
+            self.assertIn("url", f[name], name)
+        self.assertEqual(f["MGLRU"]["style"], "success")  # no project to link to: plain green switch
 
     def test_skipped_is_red_and_says_so(self):
         f = self.status(ntsync="skipped", baseband_guard="skipped", bbrv3="skipped", mglru="skipped")
@@ -303,6 +305,185 @@ class LegacyMetadata(unittest.TestCase):
         json.dumps(blocks)
         self.assertEqual(features(old)["Droidspaces"]["text"], "Enable")
         self.assertIn("Linux 6.1.100", tg.fallback_caption(old))
+
+
+def make_zips(d, specs):
+    """Write zips and their metadata. specs: list of (zip name, meta dict)."""
+    for name, meta in specs:
+        Path(d, name).write_bytes(b"x")
+        Path(d, name[:-4] + ".meta.json").write_text(json.dumps(meta))
+
+
+BASE = dict(FULL, lto="thinLTO", feature_status={"ntsync": "applied", "baseband_guard": "applied", "bbrv3": "skipped", "mglru": "applied"})
+
+
+def root(name, repo):
+    return {"name": name, "repo": repo, "version": "v1", "count": "10"}
+
+
+class Grouping(unittest.TestCase):
+    def specs(self):
+        return [
+            ("a-KSU-v1-6.1.193.zip", dict(BASE, variant="KSU", root=root("KernelSU", "tiann/KernelSU"))),
+            ("b-KSUN-v1-6.1.193.zip", dict(BASE, variant="KSUN", root=root("KernelSU-Next", "KernelSU-Next/KernelSU-Next"))),
+            ("c-Vanilla-v1-6.1.193.zip", dict(BASE, variant="Vanilla", root={})),
+            ("d-NoLTO-v1-6.1.193.zip", dict(BASE, variant="Vanilla+NoLTO", root={}, lto="noneLTO")),
+        ]
+
+    def run_main(self, specs, replies=()):
+        import tempfile
+        d = tempfile.mkdtemp()
+        make_zips(d, specs)
+        sent = []
+        replies = list(replies)
+
+        def fake_call(method, fields, upload=None):
+            sent.append((method, fields, upload))
+            return replies.pop(0) if replies else (True, "")
+        old = (tg.call, tg.ART, tg.time.sleep)
+        tg.call, tg.ART, tg.time.sleep = fake_call, d, lambda s: None
+        try:
+            rc = tg.main()
+        finally:
+            tg.call, tg.ART, tg.time.sleep = old
+        return rc, sent
+
+    def test_kernels_with_identical_tables_share_one_message(self):
+        rc, sent = self.run_main(self.specs())
+        self.assertEqual(rc, 0)
+        rich = [s for s in sent if s[0] == "sendRichMessage"]
+        self.assertEqual(len(rich), 2)  # the three alike, and the NoLTO one on its own
+        first = json.loads(rich[0][1]["rich_message"])["blocks"]
+        self.assertEqual([b["type"] for b in first].count("table"), 2)  # tables once for the whole group
+        self.assertEqual([b["type"] for b in first].count("document"), 3)
+        self.assertEqual(len(rich[0][2]), 3)
+        self.assertEqual([name for name, _ in rich[0][2]], ["kernelzip0", "kernelzip1", "kernelzip2"])
+
+    def test_each_zip_sits_under_its_own_root_button(self):
+        _, sent = self.run_main(self.specs())
+        blocks = json.loads([s for s in sent if s[0] == "sendRichMessage"][0][1]["rich_message"])["blocks"]
+        body = [b for b in blocks if b["type"] in ("buttons", "document")]
+        self.assertEqual([b["type"] for b in body], ["buttons", "document"] * 3)
+        self.assertTrue(body[0]["buttons"][0]["text"].startswith("KernelSU v1"))
+        self.assertTrue(body[2]["buttons"][0]["text"].startswith("KernelSU-Next v1"))
+        self.assertEqual(body[4]["buttons"][0], {"text": "Vanilla", "disabled": {}, "style": "primary"})
+        self.assertEqual([b["document"]["media"] for b in body if b["type"] == "document"],
+                         ["attach://kernelzip0", "attach://kernelzip1", "attach://kernelzip2"])
+
+    def test_a_kernel_that_differs_is_not_folded_into_the_group(self):
+        _, sent = self.run_main(self.specs())
+        second = json.loads([s for s in sent if s[0] == "sendRichMessage"][1][1]["rich_message"])["blocks"]
+        self.assertEqual([b["type"] for b in second].count("document"), 1)
+        self.assertIn("NoLTO", json.dumps(second))
+
+    def test_the_links_row_appears_once_per_message(self):
+        import os
+        os.environ["RELEASE_URL"], os.environ["RUN_URL"] = "https://example.com/r", "https://example.com/run"
+        try:
+            _, sent = self.run_main(self.specs())
+        finally:
+            del os.environ["RELEASE_URL"], os.environ["RUN_URL"]
+        blocks = json.loads([s for s in sent if s[0] == "sendRichMessage"][0][1]["rich_message"])["blocks"]
+        rows = [b for b in blocks if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+        self.assertEqual(len(rows), 1)
+
+    def test_the_first_message_notifies_and_the_rest_are_silent(self):
+        _, sent = self.run_main(self.specs())
+        rich = [s for s in sent if s[0] == "sendRichMessage"]
+        self.assertEqual([s[1]["disable_notification"] for s in rich], ["false", "true"])
+
+    def test_a_single_kernel_keeps_the_single_message_layout(self):
+        spec = self.specs()[:1]
+        _, sent = self.run_main(spec)
+        self.assertEqual(sent[0][2], ("kernelzip", sent[0][2][1]))
+        blocks = json.loads(sent[0][1]["rich_message"])["blocks"]
+        self.assertEqual([b["type"] for b in blocks], ["table", "table", "buttons", "document"])
+
+    def test_a_failed_group_falls_back_to_one_plain_document_per_zip(self):
+        # chat not found: the group fails, the first kernel on its own fails too, and then every zip goes out as a plain file
+        rc, sent = self.run_main(self.specs()[:3], replies=[(False, "Bad Request: chat not found")] * 2)
+        self.assertEqual(rc, 0)
+        self.assertEqual([s[0] for s in sent], ["sendRichMessage"] * 2 + ["sendDocument"] * 3)
+
+    def test_a_combined_message_telegram_refuses_is_sent_as_separate_rich_messages(self):
+        rc, sent = self.run_main(self.specs()[:3], replies=[(False, "Bad Request: too many documents in a rich message")])
+        self.assertEqual(rc, 0)
+        self.assertEqual([s[0] for s in sent], ["sendRichMessage"] * 4)  # the group, then one each
+        self.assertEqual([len(s[2]) if isinstance(s[2], list) else 1 for s in sent], [3, 1, 1, 1])
+
+    def test_separate_rich_messages_that_fail_fall_back_to_plain_files_for_the_rest(self):
+        rc, sent = self.run_main(self.specs()[:3], replies=[(False, "Bad Request: x"), (True, ""), (False, "Bad Request: y"), (True, "")])
+        self.assertEqual(rc, 0)
+        self.assertEqual([s[0] for s in sent], ["sendRichMessage"] * 3 + ["sendDocument", "sendDocument"])
+
+    def test_an_ambiguous_failure_of_a_group_is_not_retried_as_a_rich_message(self):
+        _, sent = self.run_main(self.specs()[:3], replies=[(False, "no JSON reply (curl: (28) timed out)")])
+        self.assertEqual([s[0] for s in sent].count("sendRichMessage"), 1)
+
+    def test_a_style_rejection_retries_the_whole_group_once_without_colour(self):
+        _, sent = self.run_main(self.specs()[:3], replies=[(False, "Bad Request: unsupported field style"), (True, "")])
+        rich = [s for s in sent if s[0] == "sendRichMessage"]
+        self.assertEqual(len(rich), 2)
+        self.assertIn('"style"', rich[0][1]["rich_message"])
+        self.assertNotIn('"style"', rich[1][1]["rich_message"])
+        self.assertEqual(len(rich[1][2]), 3)
+
+    def test_a_zip_over_the_bot_limit_is_left_out_of_the_group(self):
+        old = tg.LIMIT
+        tg.LIMIT = 0
+        try:
+            rc, sent = self.run_main(self.specs()[:2])
+        finally:
+            tg.LIMIT = old
+        self.assertEqual(sent, [])
+
+    def test_the_group_blocks_stay_inside_the_telegram_limits(self):
+        many = [(f"z{i}-KSU-v1-6.1.193.zip", dict(BASE, variant=f"V{i}", root=root("KernelSU", "tiann/KernelSU"))) for i in range(12)]
+        _, sent = self.run_main(many)
+        msg = sent[0][1]["rich_message"]
+        self.assertLess(len(json.loads(msg)["blocks"]), 500)
+        self.assertLess(len(msg), 32768)
+
+    def test_call_accepts_one_file_or_several(self):
+        seen = []
+        old = tg.subprocess.run
+        tg.subprocess.run = lambda cmd, **kw: seen.append(cmd) or type("R", (), {"stdout": '{"ok": true}', "stderr": ""})()
+        try:
+            tg.call("m", {"a": "b"}, ("one", "/tmp/x.zip"))
+            tg.call("m", {"a": "b"}, [("n0", "/tmp/0.zip"), ("n1", "/tmp/1.zip")])
+        finally:
+            tg.subprocess.run = old
+        self.assertEqual([c for c in seen[0] if c.startswith("one=")], ["one=@/tmp/x.zip"])
+        self.assertEqual([c for c in seen[1] if "=@" in c], ["n0=@/tmp/0.zip", "n1=@/tmp/1.zip"])
+
+
+class Presentation(unittest.TestCase):
+    def test_the_toolchain_shows_its_registry_name_and_version(self):
+        meta = dict(FULL, compiler="Android (10087095, +pgo, based on r487747) clang 17.0.2",
+                    toolchain={"id": "aosp", "label": "AOSP Clang", "version": "17.0.2"})
+        self.assertEqual(rows(meta)["Toolchain"], "AOSP Clang 17.0.2")
+        self.assertIn("Toolchain: AOSP Clang 17.0.2", tg.fallback_caption(meta))
+
+    def test_metadata_without_a_toolchain_record_keeps_the_compiler_line(self):
+        self.assertEqual(rows(dict(FULL, compiler="Neutron clang 24.0.0git"))["Toolchain"], "Neutron Clang 24.0.0")
+
+    def test_the_builder_row_links_to_the_repository_that_builds(self):
+        import os
+        os.environ["SOURCE_REPO"] = "sandtomatowich-hubexe/HyperCore"
+        try:
+            t1 = tg.build_blocks(FULL, "x.zip", "kernelzip")[0]["cells"]
+        finally:
+            del os.environ["SOURCE_REPO"]
+        label, content = t1[1]
+        self.assertEqual(label["text"], "Builder")
+        self.assertEqual(_content(content)["url"], "https://github.com/sandtomatowich-hubexe/HyperCore")
+        self.assertEqual(_content(content)["text"], "HyperCore")
+
+    def test_without_a_builder_repository_there_is_no_builder_row(self):
+        self.assertNotIn("Builder", rows(FULL))
+
+    def test_the_kernel_source_rows_are_not_relabelled(self):
+        self.assertTrue(any(k.startswith("Source") for k in rows(FULL)))
 
 
 if __name__ == "__main__":

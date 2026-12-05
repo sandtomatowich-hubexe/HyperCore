@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "_about": "Compilers the TOOLCHAIN workflow input can select. kind 'antman' installs Neutron clang with its own installer (always the latest build). kind 'aosp' downloads one Android clang prebuilt per kernel line from android.googlesource.com, pinned to an immutable AOSP tag, so the build is reproducible: url = url_template with {ref} and {clang} filled in. A kernel line that is not listed under 'lines' is refused before any build starts, instead of guessing a clang for it. To add a compiler, add an entry here (kind 'tarball' takes a plain 'url' for every line) and add its id to the TOOLCHAIN input options in build.yml; py/toolchain.py validates this file in CI.",
+  "default": "neutron",
+  "toolchains": {
+    "neutron": {
+      "label": "Neutron Clang",
+      "kind": "antman",
+      "source": "https://github.com/Neutron-Toolchains/antman"
+    },
+    "aosp": {
+      "label": "AOSP Clang",
+      "kind": "aosp",
+      "url_template": "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/{ref}/clang-{clang}.tar.gz",
+      "lines": {
+        "6.1": {"clang": "r487747c", "version": "17.0.2", "ref": "refs/tags/android-14.0.0_r2"}
+      }
+    }
+  }
+}

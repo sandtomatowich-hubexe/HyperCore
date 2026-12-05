@@ -42,12 +42,28 @@ class InputCompatibility(unittest.TestCase):
 
     def test_only_the_documented_inputs_were_added(self):
         added = set(form(load())) - set(ORIGINAL_INPUTS)
-        self.assertEqual(added, {"KERNEL_SOURCE", "ALLOW_UNVERIFIED"})
+        self.assertEqual(added, {"KERNEL_SOURCE", "ALLOW_UNVERIFIED", "TOOLCHAIN"})
 
     def test_new_inputs_default_to_todays_behavior(self):
         current = form(load())
         self.assertEqual(current["KERNEL_SOURCE"]["default"], "")
         self.assertIs(current["ALLOW_UNVERIFIED"]["default"], False)
+
+    def test_the_toolchain_input_defaults_to_todays_compiler(self):
+        spec = form(load())["TOOLCHAIN"]
+        self.assertEqual((spec["type"], spec["default"]), ("choice", "neutron"))
+        self.assertEqual(spec["options"], ["neutron", "aosp"])
+
+    def test_every_toolchain_option_exists_in_the_registry_and_the_other_way_round(self):
+        import json
+        reg = json.loads((ROOT / "toolchains.json").read_text())
+        self.assertEqual(sorted(form(load())["TOOLCHAIN"]["options"]), sorted(reg["toolchains"]))
+        self.assertEqual(reg["default"], form(load())["TOOLCHAIN"]["default"])
+
+    def test_the_form_has_no_input_that_asks_for_a_variable_the_repository_is_missing(self):
+        text = (ROOT / ".github/workflows/build.yml").read_text()
+        for gone in ("RKSU_REPO is unset", "MAMBOSU_REPO is unset", "needs RKSU_REPO", "needs MAMBOSU_REPO"):
+            self.assertNotIn(gone, text)
 
     def test_form_stays_within_githubs_limit(self):
         self.assertLessEqual(len(form(load())), 25)
@@ -55,7 +71,7 @@ class InputCompatibility(unittest.TestCase):
     def test_labels_are_short_and_grouped(self):
         for key, spec in form(load()).items():
             self.assertLessEqual(len(spec["description"]), 55, key)
-            self.assertRegex(spec["description"], r"^\[(Run|Kernel|Variant|Feature|zram)\] ", key)
+            self.assertRegex(spec["description"], r"^(🚀 Run|🧩 Kernel|🔐 Root|✨ Feature) · ", key)
 
 
 class GraphValidator(unittest.TestCase):
@@ -101,9 +117,8 @@ class GraphValidator(unittest.TestCase):
 
     def test_more_than_25_inputs(self):
         def mutate(d):
-            for i in range(3):
-                form(d)[f"EXTRA_{i}"] = {"type": "string", "default": ""}
-        self.assertFlagged(mutate, "has 27 inputs, GitHub allows 25")
+            form(d)["EXTRA_0"] = {"type": "string", "default": ""}
+        self.assertFlagged(mutate, "has 26 inputs, GitHub allows 25")
 
     def test_invalid_defaults(self):
         self.assertFlagged(lambda d: form(d)["LTO"].update(default="superLTO"), "not one of its options")
@@ -209,7 +224,7 @@ class VersionFieldLabel(unittest.TestCase):
         self.assertIn("commit", label)
 
     def test_the_label_is_exactly_the_reviewed_text_and_fits_the_limit(self):
-        self.assertEqual(self.label(), "[Kernel] Version, commit, latest-lts or latest-stable")
+        self.assertEqual(self.label(), "🧩 Kernel · Version, commit, latest-lts or latest-stable")
         self.assertLessEqual(len(self.label()), 55)
 
     def test_the_readme_describes_the_same_two_selectors(self):

@@ -22,6 +22,110 @@ ksu_root_dir() {
     dirname "$(readlink -f "$link")"
 }
 
+# Kernel build timestamp policy (build-timestamp.json, py/build_timestamp.py, HC-REQ-BUILD-TIMESTAMP-001). The policy is
+# resolved here, before anything is compiled, and the effective value is what Kbuild receives as KBUILD_BUILD_TIMESTAMP. A
+# policy that cannot be resolved stops the build; the host's current time is never used unless the build-time policy was
+# selected. The record (policy, source, resolved value, effective value, format and zone, source revision) is kept in
+# $WORKDIR/timestamp-record.json and goes into the build metadata.
+resolve_build_timestamp() {
+    local rec="$WORKDIR/timestamp-record.json" eff
+    eff="$(python3 "$WORKDIR/py/build_timestamp.py" plan --repo "$KSRC" --out "$rec")" || {
+        error "The build timestamp policy could not be resolved; stopping before the kernel is compiled"
+        exit 1
+    }
+    export KBUILD_BUILD_TIMESTAMP="$eff"
+    log "KBUILD_BUILD_TIMESTAMP='$eff' ($(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(r["configured_policy"]+", from "+r["policy_from"]+", source "+r["selected_source"]+(", revision "+r["source_revision"][:12] if r["source_revision"] else ""))' "$rec"))"
+}
+
+# After the kernel is built: compare the effective timestamp with what the kernel itself reports. A mismatch stops the build;
+# a missing image is recorded as unavailable. The result is written into the record.
+verify_build_timestamp() {
+    local rec="$WORKDIR/timestamp-record.json" res
+    res="$(python3 "$WORKDIR/py/build_timestamp.py" verify --plan "$rec" --image "${KERNEL_IMAGE:-}" --generated "$OUTDIR/include/generated")" || {
+        error "The kernel does not report the timestamp that was passed to Kbuild: $res"
+        exit 1
+    }
+    log "Build timestamp $res"
+    {
+        echo "### Build timestamp"
+        python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); v=r["verification"]; print("- policy: "+r["configured_policy"]+" (from "+r["policy_from"]+")"); print("- KBUILD_BUILD_TIMESTAMP: `"+r["effective_kbuild_build_timestamp"]+"`"); print("- kernel reports it: "+v["state"])' "$rec"
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
+
+# Install the compiler chosen by the TOOLCHAIN input (toolchains.json, resolved by py/toolchain.py) and put it on PATH.
+# Sets CLANG_BIN, TOOLCHAIN_ID, TOOLCHAIN_LABEL, TOOLCHAIN_VERSION (what the installed clang reports) and
+# TOOLCHAIN_SOURCE (where it came from), which go into the build metadata.
+install_toolchain() {
+    local spec key val dir expect archive="${TMPDIR:-/tmp}/toolchain.tar.gz"
+    TC_ID="" TC_LABEL="" TC_KIND="" TC_VERSION="" TC_URL="" TC_REF="" TC_CLANG=""
+    spec="$(python3 "$WORKDIR/py/toolchain.py" resolve "${TOOLCHAIN:-}" "$KERNEL_VERSION")" || exit 1
+    while IFS='=' read -r key val; do
+        case "$key" in
+            id) TC_ID="$val" ;; label) TC_LABEL="$val" ;; kind) TC_KIND="$val" ;; version) TC_VERSION="$val" ;;
+            url) TC_URL="$val" ;; ref) TC_REF="$val" ;; clang) TC_CLANG="$val" ;;
+        esac
+    done <<< "$spec"
+    log "Toolchain: $TC_LABEL (${TC_ID})"
+    case "$TC_KIND" in
+        antman)
+            CLANG_BIN="$WORKDIR/neutron-clang/bin"
+            mkdir -p "$WORKDIR/neutron-clang"
+            (cd "$WORKDIR/neutron-clang" && bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S)
+            TOOLCHAIN_SOURCE="https://github.com/Neutron-Toolchains/antman"
+            ;;
+        aosp|tarball)
+            dir="$WORKDIR/toolchain-$TC_ID"
+            rm -rf "$dir"; mkdir -p "$dir"
+            curl -fL --retry 3 -o "$archive" "$TC_URL" || { error "Could not download $TC_LABEL from $TC_URL"; exit 1; }
+            tar -xzf "$archive" -C "$dir" || { error "Could not unpack $TC_LABEL from $TC_URL"; exit 1; }
+            rm -f "$archive"
+            CLANG_BIN="$dir/bin"
+            TOOLCHAIN_SOURCE="$TC_URL"
+            ;;
+        *) error "Unknown toolchain kind '$TC_KIND'"; exit 1 ;;
+    esac
+    if [ ! -x "$CLANG_BIN/clang" ]; then
+        error "Clang not found in ${CLANG_BIN}."
+        exit 1
+    fi
+    TOOLCHAIN_ID="$TC_ID"
+    TOOLCHAIN_LABEL="$TC_LABEL"
+    TOOLCHAIN_VERSION="$("$CLANG_BIN/clang" --version 2>/dev/null | head -n 1 | sed -nE 's/.*clang version ([0-9]+(\.[0-9]+)*).*/\1/p')"
+    # A downloaded prebuilt must be the compiler the registry names: otherwise the wrong archive was fetched
+    if [ -n "$TC_VERSION" ] && [ "$TOOLCHAIN_VERSION" != "$TC_VERSION" ]; then
+        error "$TC_LABEL reports clang ${TOOLCHAIN_VERSION:-unknown}, but toolchains.json expects $TC_VERSION ($TC_URL)"
+        exit 1
+    fi
+    success "$TC_LABEL ready: clang ${TOOLCHAIN_VERSION:-unknown}"
+}
+
+# RKSU and MamboSU: which repository and branch to integrate. Both default to the projects' own repositories, so the
+# RKSU_REPO / RKSU_REF and MAMBOSU_REPO / MAMBOSU_REF repository variables are optional overrides (empty means default).
+#   RKSU     rsuntk/KernelSU (Rissu's fork); its SUSFS branch is susfs-rksu-master, "not always updated" per its README
+#   MamboSU  hzzmonetvn/MamboSU (a fork of RapliVx/KernelSU); the SUSFS branch name is the same in the README of both
+# Without SUSFS the plain branch is used. install_ksu checks that the branch exists before anything is cloned, and names the
+# branches that do exist when it does not.
+# Sets ROOT_LABEL, ROOT_REPO and ROOT_REF.
+resolve_root_fork() {
+    local plain
+    case "$1" in
+        RKSU)  ROOT_LABEL="RKSU";    ROOT_REPO="${RKSU_REPO:-rsuntk/KernelSU}";        plain=main ;;
+        MAMBO) ROOT_LABEL="MamboSU"; ROOT_REPO="${MAMBOSU_REPO:-hzzmonetvn/MamboSU}";  plain=master ;;
+        *) error "resolve_root_fork: unknown root fork '$1'"; return 1 ;;
+    esac
+    if [ "$1" = "RKSU" ]; then ROOT_REF="${RKSU_REF:-}"; else ROOT_REF="${MAMBOSU_REF:-}"; fi
+    if [ -z "$ROOT_REF" ]; then
+        if susfs_included; then ROOT_REF="susfs-rksu-master"; else ROOT_REF="$plain"; fi
+    fi
+}
+
+# True when the KernelSU fork already carries SUSFS in its own tree (a SUSFS branch, or SukiSU's layout), so that simonpunk's
+# KernelSU-side patch must not be applied on top of it.
+ksu_tree_has_susfs() {
+    local root="$1"
+    [ -f "$root/kernel/extension/susfs.c" ] || grep -qs "KSU_SUSFS" "$root/kernel/Kconfig"
+}
+
 # Extra managers' signatures (patches/0001-feat-add-multiple-managers.patch), MM=true.
 # The patch targets tiann's apk_sign.c layout. Forks with their own multi-manager support may not
 # match it; then the fork's built-in support is used and the +MM tag is left off the zip name.
@@ -253,41 +357,80 @@ bbrv3_looks_complete() {
     done
 }
 
-# Sets BBRV3_VERSION / BBRV3_REPO (empty when nothing was applied). The bundled patch is the only source used by default.
-# It never gets replaced by someone else's adaptation on its own: an adapted backport is only tried when
-# BBRV3_BACKPORT_URL names a patch repository (an explicit decision, recorded in the release notes as an adaptation of
-# Google's BBRv3). When nothing applies, the kernel keeps stock BBR v1 and the bundled patch is recorded as skipped,
-# with the reason printed, so the patch is reported as unresolved for this kernel.
+# Rank adapted BBRv3 candidates for the selected kernel branch.
+bbrv3_rank_candidates() {
+    local path score lts=0
+    case "${KERNEL_BRANCH:-}" in *-lts*) lts=1 ;; esac
+
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        score=0
+
+        case "$path" in
+            *"$KERNEL_VERSION"*|*android14*) score=$((score + 1)) ;;
+        esac
+
+        if [ "$lts" = 1 ]; then
+            case "$path" in
+                *-lts*|*_lts*|*lts.patch) score=$((score + 2)) ;;
+            esac
+        fi
+
+        printf '%s|%s\n' "$score" "$path"
+    done | sort -t'|' -k1,1nr -k2,2r | cut -d'|' -f2-
+}
+
+# Sets BBRV3_VERSION / BBRV3_REPO.
 apply_bbrv3() {
-    local own="$KERNEL_PATCHES/bbrv3/bbrv3.patch" tmp="${TMPDIR:-/tmp}/bbrv3-backport" cand list sha
-    BBRV3_VERSION="" BBRV3_REPO=""
+    local own="$KERNEL_PATCHES/bbrv3/bbrv3.patch"
+    local tmp="${TMPDIR:-/tmp}/bbrv3-backport"
+    local cand list sha url="${BBRV3_BACKPORT_URL:-}"
+
+    BBRV3_VERSION=""
+    BBRV3_REPO=""
     log "Applying BBRv3 patch"
+
     if patch_applies "$own" && apply_patch_file "$own"; then
-        BBRV3_VERSION="Google"; BBRV3_REPO="google/bbr"
+        BBRV3_VERSION="Google"
+        BBRV3_REPO="google/bbr"
         return 0
     fi
+
     warning "The bundled bbrv3.patch does not apply to Linux ${LINUX_VERSION:-$KERNEL_VERSION}"
-    if [ -n "${BBRV3_BACKPORT_URL:-}" ]; then
-        warning "BBRV3_BACKPORT_URL is set: looking for an adapted backport in $BBRV3_BACKPORT_URL"
+
+    if [ -n "$url" ] && [ "$url" != "none" ]; then
+        warning "Looking for an adapted backport in $url"
         rm -rf "$tmp"
-        if command git clone -q --depth 1 "$BBRV3_BACKPORT_URL" "$tmp" 2>/dev/null; then
-            list="$(find "$tmp" -type f -name '*.patch' \( -ipath '*bbrv3*' -o -ipath '*/bbr/*' \) -not -ipath '*archived*' 2>/dev/null | sort || true)"
+
+        if command git clone -q --depth 1 "$url" "$tmp" 2>/dev/null; then
+            list="$(
+                find "$tmp" -type f -name '*.patch' \
+                    \( -ipath '*bbrv3*' -o -ipath '*/bbr/*' \) \
+                    -not -ipath '*archived*' 2>/dev/null |
+                    bbrv3_rank_candidates || true
+            )"
+
             while IFS= read -r cand; do
                 [ -n "$cand" ] || continue
                 bbrv3_looks_complete "$cand" || continue
                 patch_applies "$cand" || continue
                 apply_patch_file "$cand" || continue
+
                 sha="$(command git -C "$tmp" rev-parse --short HEAD 2>/dev/null || true)"
                 BBRV3_VERSION="adapted${sha:+ $sha}"
-                BBRV3_REPO="$(printf '%s' "$BBRV3_BACKPORT_URL" | sed -E 's#^https?://github.com/##; s#\.git$##')"
+                BBRV3_REPO="$(printf '%s' "$url" |
+                    sed -E 's#^https?://github.com/##; s#\.git$##')"
+
                 success "BBRv3 (adapted backport) applied from ${cand#"$tmp"/}"
                 return 0
-            done < <({ printf '%s\n' "$list" | grep -F -- "$KERNEL_VERSION" || true; printf '%s\n' "$list" | grep -vF -- "$KERNEL_VERSION" || true; })
-            warning "No backport in $BBRV3_BACKPORT_URL applies to this kernel"
+            done <<< "$list"
+
+            warning "No backport in $url applies to this kernel"
         else
-            warning "Could not fetch $BBRV3_BACKPORT_URL"
+            warning "Could not fetch $url"
         fi
     fi
+
     PATCH_OPTIONAL=1 apply_patch_file "$own"
     return 0
 }
@@ -381,6 +524,8 @@ write_tg_meta() {
     META_OPT_SKIPPED="$(sort -u "$WORKDIR/optional-skipped-patches.txt" 2>/dev/null | tr '\n' ',' || true)" \
     META_NOMOUNT_VER="${NOMOUNT_VERSION:-}" META_REKERNEL_VER="${REKERNEL_VERSION:-}" META_BBG_VER="${BBG_VERSION:-}" \
     META_BBRV3_VER="${BBRV3_VERSION:-}" META_BBRV3_REPO="${BBRV3_REPO:-}" \
+    META_TC_ID="${TOOLCHAIN_ID:-}" META_TC_LABEL="${TOOLCHAIN_LABEL:-}" META_TC_VERSION="${TOOLCHAIN_VERSION:-}" META_TC_SOURCE="${TOOLCHAIN_SOURCE:-}" \
+    META_TS_FILE="$WORKDIR/timestamp-record.json" \
     META_FEATURE_STATUS="$(cat "$WORKDIR/feature-status.txt" 2>/dev/null | tr '\n' ',' || true)" \
     python3 - <<'PY'
 import json, os
@@ -404,6 +549,8 @@ meta = {
     "feature_versions": {k: v for k, v in (("nomount", e("META_NOMOUNT_VER")), ("rekernel", e("META_REKERNEL_VER")),
                                            ("baseband_guard", e("META_BBG_VER")), ("bbrv3", e("META_BBRV3_VER"))) if v},
     # What the build recorded for the features it integrates itself: applied / skipped / not_attempted
+    "toolchain": {k: v for k, v in (("id", e("META_TC_ID")), ("label", e("META_TC_LABEL")), ("version", e("META_TC_VERSION")), ("source", e("META_TC_SOURCE"))) if v},
+    "build_timestamp": (json.load(open(e("META_TS_FILE"))) if e("META_TS_FILE") and os.path.exists(e("META_TS_FILE")) else {}),
     "feature_status": dict(x.split("=", 1) for x in (e("META_FEATURE_STATUS") or "").split(",") if "=" in x),
     # Repository a feature really came from when it is not the default one (BBRv3: Google's, or WildKernels' backport)
     "feature_repos": {k: v for k, v in (("bbrv3", e("META_BBRV3_REPO")),) if v},

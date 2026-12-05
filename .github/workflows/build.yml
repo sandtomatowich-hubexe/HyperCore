@@ -5,13 +5,13 @@ permissions:
 
 on:
   workflow_dispatch:
-    # The form lists inputs in the order written here. Labels carry a group tag so the long list scans
-    # at a glance: [Run] [Kernel] [Variant] [Feature] [zram]. Keys are unchanged, so existing
-    # `gh workflow run -f KEY=value` calls and the README keep working.
+    # The form lists inputs in the order written here. GitHub has no sections, so every label starts with its group
+    # (Run, Kernel, Root, Feature). GitHub allows 25 inputs and this form uses all 25, so a new option has to replace one.
+    # Keys are unchanged, so `gh workflow run -f KEY=value` calls and the README keep working.
     inputs:
-      # ---- Run ---------------------------------------------------------------------------------------
+      # ---- Run ----
       TODO:
-        description: "[Run] Output: kernel zips, or only the defconfig"
+        description: "🚀 Run · Output: kernel zips or defconfig only"
         default: "kernel"
         type: choice
         options:
@@ -19,7 +19,7 @@ on:
           - "defconfig"
 
       TEST:
-        description: "[Run] Dry run: skip the compile, make placeholder zips"
+        description: "🚀 Run · Dry run: placeholder zips, no compile"
         default: "no"
         type: choice
         options:
@@ -27,13 +27,13 @@ on:
           - "yes"
 
       CLEAN_LTO_CACHE:
-        description: "[Run] Clean the ThinLTO cache (fixes the .config bug)"
+        description: "🚀 Run · Clean the ThinLTO cache"
         type: boolean
         default: true
 
-      # ---- Kernel ------------------------------------------------------------------------------------
+      # ---- Kernel ----
       KERNEL_VERSION:
-        description: "[Kernel] GKI LTS line"
+        description: "🧩 Kernel · GKI line"
         default: "6.1"
         type: choice
         options:
@@ -45,22 +45,22 @@ on:
           - "All"
 
       KERNEL_SOURCE:
-        description: "[Kernel] Source id from sources.json (empty = default)"
+        description: "🧩 Kernel · Source id (empty = default)"
         default: ""
         type: string
 
       KERNEL_EXACT_VERSION:
-        description: "[Kernel] Version, commit, latest-lts or latest-stable"
+        description: "🧩 Kernel · Version, commit, latest-lts or latest-stable"
         default: ""
         type: string
 
       ALLOW_UNVERIFIED:
-        description: "[Kernel] Allow a source not verified for the device"
+        description: "🧩 Kernel · Allow a source not verified for the device"
         type: boolean
         default: false
 
       LTO:
-        description: "[Kernel] LTO mode"
+        description: "🧩 Kernel · LTO mode"
         default: "fullLTO"
         type: choice
         options:
@@ -68,85 +68,93 @@ on:
           - "thinLTO"
           - "noneLTO"
 
-      # ---- Variants ----------------------------------------------------------------------------------
+      TOOLCHAIN:
+        description: "🧩 Kernel · Toolchain"
+        default: "neutron"
+        type: choice
+        options:
+          - "neutron"
+          - "aosp"
+
+      # ---- Root ----
       BUILD_VANILLA:
-        description: "[Variant] Vanilla (no root)"
+        description: "🔐 Root · Vanilla (no root)"
         type: boolean
         default: true
 
       BUILD_KSU:
-        description: "[Variant] KernelSU"
+        description: "🔐 Root · KernelSU"
         type: boolean
         default: true
 
       BUILD_KSU_SUSFS:
-        description: "[Variant] KernelSU + BakaSU with SUSFS"
+        description: "🔐 Root · KernelSU + BakaSU + SUSFS"
         type: boolean
         default: true
 
       BUILD_KSUN_SUSFS:
-        description: "[Variant] KernelSU-Next + SUSFS"
+        description: "🔐 Root · KernelSU-Next + SUSFS"
         type: boolean
         default: false
 
       BUILD_SKSU_SUSFS:
-        description: "[Variant] SukiSU + SUSFS"
+        description: "🔐 Root · SukiSU + SUSFS"
         type: boolean
         default: false
 
       BUILD_FINA_SUSFS:
-        description: "[Variant] FinaSU + SUSFS"
+        description: "🔐 Root · FinaSU + SUSFS"
         type: boolean
         default: false
 
       BUILD_KOWSU:
-        description: "[Variant] KowSU (this fork has no SUSFS)"
+        description: "🔐 Root · KowSU (no SUSFS)"
         type: boolean
         default: false
 
       BUILD_RKSU_SUSFS:
-        description: "[Variant] RKSU + SUSFS (needs RKSU_REPO variable)"
+        description: "🔐 Root · RKSU + SUSFS"
         type: boolean
         default: false
 
       BUILD_MAMBO_SUSFS:
-        description: "[Variant] MamboSU + SUSFS (needs MAMBOSU_REPO variable)"
+        description: "🔐 Root · MamboSU + SUSFS"
         type: boolean
         default: false
 
       MM:
-        description: "[Variant] Multi-manager signatures (BakaSU, KSU-Next)"
+        description: "🔐 Root · Multi-manager signatures"
         type: boolean
         default: true
 
-      # ---- Features ----------------------------------------------------------------------------------
+      # ---- Features ----
       DROIDSPACES:
-        description: "[Feature] DroidSpaces"
+        description: "✨ Feature · DroidSpaces"
         type: boolean
         default: true
 
       NH:
-        description: "[Feature] NetHunter"
+        description: "✨ Feature · NetHunter"
         type: boolean
         default: true
 
       NM:
-        description: "[Feature] NoMount"
+        description: "✨ Feature · NoMount"
         type: boolean
         default: false
 
       REKERNEL:
-        description: "[Feature] Re:Kernel"
+        description: "✨ Feature · Re:Kernel"
         type: boolean
         default: false
 
       ZSTD:
-        description: "[zram] LZ4 + ZSTD"
+        description: "✨ Feature · zram LZ4 + ZSTD"
         type: boolean
         default: false
 
       LZ4KD:
-        description: "[zram] LZ4KD (LZ4 upgrade + NEON)"
+        description: "✨ Feature · zram LZ4KD (LZ4 upgrade + NEON)"
         type: boolean
         default: false
 
@@ -218,24 +226,15 @@ jobs:
           ALLOW_UNVERIFIED: ${{ github.event.inputs.ALLOW_UNVERIFIED }}
           HYPERCORE_DEVICE: ${{ vars.HYPERCORE_DEVICE }}
           NH: ${{ github.event.inputs.NH }}
-          BUILD_RKSU_SUSFS: ${{ github.event.inputs.BUILD_RKSU_SUSFS }}
-          BUILD_MAMBO_SUSFS: ${{ github.event.inputs.BUILD_MAMBO_SUSFS }}
-          RKSU_REPO: ${{ vars.RKSU_REPO }}
-          MAMBOSU_REPO: ${{ vars.MAMBOSU_REPO }}
+          TOOLCHAIN: ${{ github.event.inputs.TOOLCHAIN }}
+          HYPERCORE_TIMESTAMP_POLICY: ${{ vars.HYPERCORE_TIMESTAMP_POLICY }}
+          HYPERCORE_TIMESTAMP: ${{ vars.HYPERCORE_TIMESTAMP }}
         run: |
           # Fail here, once, instead of in every build job after the kernel has been cloned
           set -euo pipefail
           python3 py/sources.py validate
+          python3 py/build_timestamp.py validate
           python3 py/kernelver.py "$KERNEL_VERSION" "$KERNEL_EXACT_VERSION" --gha
-          if [ "$BUILD_RKSU_SUSFS" = "true" ] && [ -z "$RKSU_REPO" ]; then
-            echo "::error::RKSU is selected but the RKSU_REPO repository variable is empty. Set it to owner/repository."
-            exit 1
-          fi
-          if [ "$BUILD_MAMBO_SUSFS" = "true" ] && [ -z "$MAMBOSU_REPO" ]; then
-            echo "::error::MamboSU is selected but the MAMBOSU_REPO repository variable is empty. Set it to owner/repository."
-            exit 1
-          fi
-
           # Which kernel lines may be built for this device, and with which source. Blocks unsupported sources and
           # explicit unverified ones before any build job starts.
           source ./functions.sh
@@ -245,6 +244,10 @@ jobs:
             ${HYPERCORE_DEVICE:+--device "$HYPERCORE_DEVICE"} --allow-unverified "$ALLOW_UNVERIFIED" \
             --custom-lines "$custom" --gha)"
           echo "lines=$lines" >> "$GITHUB_OUTPUT"
+
+          # The chosen toolchain has to exist for every selected kernel line. Refused here, before any build job starts.
+          python3 py/toolchain.py validate
+          python3 py/toolchain.py check "$TOOLCHAIN" $lines
 
           # A pinned version, a commit, or latest-stable / latest-lts must resolve to a real commit of the selected source.
           # Resolved once here, with a commit-only clone, and handed to every build job as the same version and commit.
@@ -338,6 +341,7 @@ jobs:
           TODO: ${{ inputs.TODO }}
           TEST: ${{ inputs.TEST }}
           LTO: ${{ inputs.LTO }}
+          TOOLCHAIN: ${{ inputs.TOOLCHAIN }}
           CLEAN_LTO_CACHE: ${{ inputs.CLEAN_LTO_CACHE }}
           DROIDSPACES: ${{ inputs.DROIDSPACES }}
           NH: ${{ inputs.NH }}
@@ -346,7 +350,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           BSU_REF: ${{ vars.BSU_REF }}
           KSU_REF: ${{ vars.KSU_REF }}
-          BBRV3_BACKPORT_URL: ${{ vars.BBRV3_BACKPORT_URL }}
+          BBRV3_BACKPORT_URL: ${{ vars.BBRV3_BACKPORT_URL || 'https://github.com/WildKernels/kernel_patches' }}
+          HYPERCORE_TIMESTAMP_POLICY: ${{ vars.HYPERCORE_TIMESTAMP_POLICY }}
+          HYPERCORE_TIMESTAMP: ${{ vars.HYPERCORE_TIMESTAMP }}
           SUSFS_COMMIT: ${{ vars.SUSFS_COMMIT }}
           BSU_ALLOW_SUSFS_MISMATCH: ${{ vars.BSU_ALLOW_SUSFS_MISMATCH }}
           KSUN_REF: ${{ vars.KSUN_REF }}
@@ -356,9 +362,9 @@ jobs:
           KOWSU_REPO: ${{ vars.KOWSU_REPO || 'KOWX712/KernelSU' }}
           KOWSU_REF: ${{ vars.KOWSU_REF || 'master' }}
           RKSU_REPO: ${{ vars.RKSU_REPO }}
-          RKSU_REF: ${{ vars.RKSU_REF || 'main' }}
+          RKSU_REF: ${{ vars.RKSU_REF }}
           MAMBOSU_REPO: ${{ vars.MAMBOSU_REPO }}
-          MAMBOSU_REF: ${{ vars.MAMBOSU_REF || 'main' }}
+          MAMBOSU_REF: ${{ vars.MAMBOSU_REF }}
           KSUN_REPO: ${{ vars.KSUN_REPO }}
           ZSTD: ${{ inputs.ZSTD }}
           LZ4KD: ${{ inputs.LZ4KD }}
@@ -562,6 +568,7 @@ jobs:
           RELEASE_URL: ${{ steps.sums.outputs.has_zips == 'true' && format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, env.RELEASE) || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
           RUN_NUMBER: ${{ github.run_number }}
           KERNEL_VERSIONS: ${{ env.KERNEL_VERSIONS }}
           KERNEL_VERSION: ${{ env.KERNEL_VERSION }}

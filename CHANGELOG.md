@@ -36,7 +36,33 @@
 - README: `ALLOW_SKIPPED_PATCHES` and `KSU_REF` documented; new "Optional patches" section. `PATCH_ORIGINS.md` is an initial
   inventory that marks every unverified origin.
 
+### Added (second round, after the first real CI run)
+- **One Telegram message per kernel.** Kernels with identical tables (same kernel, source, toolchain, LTO and feature results)
+  are posted as one rich message: the tables once, then each root solution button followed by its zip. Kernels that differ get a
+  message of their own. The first message notifies, the others are silent. Ambiguous failures are still never retried, and a
+  failed group is first sent as separate rich messages when Telegram explicitly refused it, and then as one plain document per zip. Feature and project links are highlighted blue; a **Builder** row links
+  to the building repository. The Source, Branch and Commit rows are unchanged and keep describing the kernel tree.
+- **RKSU and MamboSU work without repository variables.** Defaults: `rsuntk/KernelSU` and `hzzmonetvn/MamboSU`, branch
+  `susfs-rksu-master` when SUSFS is part of the build (`RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` stay as optional
+  overrides). A tree that already carries SUSFS is no longer patched a second time. A branch that does not exist is reported
+  together with the branches that do.
+- **Cleaner Run workflow form.** Same 25 keys and defaults; labels are grouped (🚀 Run, 🧩 Kernel, 🔐 Root, ✨ Feature), shorter, and
+  free of notes that no longer apply. The old group tags and the pinned label text in `tests/test_workflow.py` were updated on purpose.
+- **`TOOLCHAIN` input** (`toolchains.json`, `py/toolchain.py`): `neutron` (default, unchanged behaviour) or `aosp`. AOSP clang is
+  pinned to an immutable AOSP tag and is only listed for 6.1 (`clang-r487747c`, 17.0.2); other lines are refused in the first job.
+  The installed clang version is checked against the registry, recorded in the metadata and shown in the Telegram message.
+- **BBRv3 on `-lts` sources.** The backport search now prefers the `-lts` variant on an `-lts` source branch, and the newest
+  otherwise; the default `BBRV3_BACKPORT_URL` is `WildKernels/kernel_patches` (set `none` to turn it off). The root cause on
+  Linux 6.1.193 is still unconfirmed: the log of that run never printed the failed hunk, which the build now does.
+- **Build timestamp policy** (HC-REQ-BUILD-TIMESTAMP-001): `build-timestamp.json`, `py/build_timestamp.py`. Policies
+  `source-derived` (default, the previous behaviour with an explicit record), `reproducible` and `build-time`; resolved before the
+  compile, validated in the first job, recorded in the metadata (`build_timestamp`) and compared with the kernel's own version
+  line afterwards. The previous implicit `git log` derivation (host-zone, `%z` format) is replaced; the value is now UTC in the
+  format of `date`. No change to `LOCALVERSION`, user, host, installer or banner.
+
 ### Tests
+- New `tests/test_toolchain.py`, `tests/test_root_forks.py`, `tests/test_build_timestamp.py`; extended `tests/test_telegram.py`,
+  `tests/test_bbrv3.py` and `tests/test_workflow.py`.
 - New `tests/test_optional_patches.py`, `tests/test_bbrv3.py`, `tests/test_patch_reporting.py`; extended `tests/test_telegram.py`
   (retry decisions, button-only style removal, feature states, legacy metadata).
 

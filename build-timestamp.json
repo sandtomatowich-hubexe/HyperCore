@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "_about": "Timestamp policy for kernel builds (HC-REQ-BUILD-TIMESTAMP-001). The resolved value becomes KBUILD_BUILD_TIMESTAMP, the string Kbuild puts into the kernel version line. policy is one of: 'reproducible' (the fixed time in reproducible.timestamp, the same in every equivalent build), 'source-derived' (the commit time of the kernel source being built, recorded with its revision), 'build-time' (the time of the runner clock, read once when the build is planned). The repository variable HYPERCORE_TIMESTAMP_POLICY overrides policy, and HYPERCORE_TIMESTAMP overrides reproducible.timestamp; the file is the next level; there is no other source and no fallback to the current time. Nothing here changes LOCALVERSION, KBUILD_BUILD_USER or KBUILD_BUILD_HOST.",
+  "policy": "source-derived",
+  "reproducible": {"timestamp": "2026-01-01T00:00:00Z"},
+  "build_time": {"source": "runner-clock"},
+  "source_derived": {"source": "kernel-source-head"},
+  "output": {"timezone": "UTC", "format": "kbuild-date"}
+}

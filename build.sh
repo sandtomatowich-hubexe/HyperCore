@@ -33,14 +33,6 @@ if [ "${KSU:-}" = "KOWSU" ] && susfs_included; then
   error "KowSU does not support SUSFS; select KowSU only as a standalone build."
   exit 1
 fi
-if [ "${KSU:-}" = "RKSU" ] && [ -z "${RKSU_REPO:-}" ]; then
-  error "RKSU selected but RKSU_REPO is unset; configure it as owner/repository."
-  exit 1
-fi
-if [ "${KSU:-}" = "MAMBO" ] && [ -z "${MAMBOSU_REPO:-}" ]; then
-  error "MamboSU selected but MAMBOSU_REPO is unset; configure it as owner/repository."
-  exit 1
-fi
 
 # sources.json defines the kernel lines and their default sources; stop here, with one line per problem, if it is broken
 validate_source_registry
@@ -126,17 +118,8 @@ generate_gh_changelog "maxsteeel/nomount" "master" 5 "$RELEASE_DIR/nomount_chang
 generate_gh_changelog "tiann/KernelSU" "main" 5 "$RELEASE_DIR/ksu_changelog.txt"
 generate_gh_changelog "Baka-SU/BakaSU" "main" 5 "$RELEASE_DIR/BakaSU_changelog.txt"
 
-echo "::group::[*] Downloading Clang"
-CLANG_BIN="$WORKDIR/neutron-clang/bin"
-mkdir -p "$WORKDIR/neutron-clang"
-cd "$WORKDIR/neutron-clang"
-bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S
-cd $OLDPWD
-if [ ! -d "$CLANG_BIN" ]; then
-    error "Clang not found in ${CLANG_BIN}."
-    exit 1
-fi
-
+echo "::group::[*] Installing the toolchain"
+install_toolchain
 export PATH="${CLANG_BIN}:$PATH"
 echo "::endgroup::"
 
@@ -242,22 +225,13 @@ if [ "$KSU" = "KOWSU" ]; then
 fi
 
 if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ]; then
-  if [ "$KSU" = "RKSU" ]; then
-    ROOT_REPO="${RKSU_REPO:-}"
-    ROOT_REF="${RKSU_REF:-main}"
-    ROOT_LABEL="RKSU"
-  else
-    ROOT_REPO="${MAMBOSU_REPO:-}"
-    ROOT_REF="${MAMBOSU_REF:-main}"
-    ROOT_LABEL="MamboSU"
-  fi
-  [ -n "$ROOT_REPO" ] || { error "$ROOT_LABEL selected but its GitHub repository variable is empty; set the matching *_REPO repository variable"; exit 1; }
+  resolve_root_fork "$KSU" || exit 1
   log "$ROOT_LABEL included from $ROOT_REPO@$ROOT_REF"
   install_ksu "$ROOT_REPO" "$ROOT_REF"
   if susfs_included; then
     clone_susfs
     ROOT_TREE="$(ksu_root_dir)"
-    if [ -f "$ROOT_TREE/kernel/extension/susfs.c" ]; then
+    if ksu_tree_has_susfs "$ROOT_TREE"; then
       log "$ROOT_LABEL ships native SUSFS support"
     else
       (cd "$ROOT_TREE" && require_patch "$SUSFS_PATCHES/KernelSU/10_enable_susfs_for_ksu.patch")
@@ -370,7 +344,7 @@ fi
 
 export KBUILD_BUILD_USER="$USER"
 export KBUILD_BUILD_HOST="$HOST"
-export KBUILD_BUILD_TIMESTAMP=$(git -C $KSRC log -1 --format=%cd --date=format-local:'%a %b %d %T %z %Y')
+resolve_build_timestamp
 export KCFLAGS="-w"
 
 LINK_CACHE_PATH="/dev/shm/thinlto-cache"
@@ -551,6 +525,7 @@ set -eo pipefail
 echo "::group::[*] Building kernel"
 make ${MAKE_ARGS[@]} CC="ccache clang" CXX="ccache clang++"
 echo "::endgroup::"
+verify_build_timestamp
 set +eo pipefail
 
 cd $WORKDIR

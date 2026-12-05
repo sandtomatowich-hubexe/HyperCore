@@ -106,7 +106,7 @@ install_ksu() {
   URL="https://raw.githubusercontent.com/$REPO/$REF/kernel/setup.sh"
   log "Installing KernelSU from $REPO | $REF"
   git ls-remote --exit-code "https://github.com/$REPO" "refs/heads/$REF" "refs/tags/$REF" >/dev/null \
-    || { error "$REPO has no branch/tag '$REF' (set the matching repo variable to a valid ref)"; exit 1; }
+    || { error "$REPO has no branch/tag '$REF' (set the matching repo variable to a valid ref). Branches there: $(git ls-remote --heads "https://github.com/$REPO" 2>/dev/null | sed 's#.*refs/heads/##' | head -n 15 | tr '\n' ' ')"; exit 1; }
   curl -fLSs "$URL" -o /tmp/ksu-setup.sh || { error "Could not download $URL"; exit 1; }
   bash /tmp/ksu-setup.sh "$REF"
 }

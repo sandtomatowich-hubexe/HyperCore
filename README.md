@@ -38,13 +38,16 @@ Pick the options, run one workflow, get flashable zips, checksums, and GitHub Re
 8. [Workflow options](#workflow-options)
 9. [Kernel source](#kernel-source)
 10. [Exact kernel version](#exact-kernel-version)
-11. [Telegram releases](#telegram-releases)
-12. [Troubleshooting](#troubleshooting)
-13. [Repository layout](#repository-layout)
-14. [FAQ](#faq)
-15. [Credits](#credits)
-16. [Star history](#star-history)
-17. [Disclaimer](#disclaimer)
+11. [Toolchain](#toolchain)
+12. [Build timestamp](#build-timestamp)
+13. [Optional patches](#optional-patches)
+14. [Telegram releases](#telegram-releases)
+15. [Troubleshooting](#troubleshooting)
+16. [Repository layout](#repository-layout)
+17. [FAQ](#faq)
+18. [Credits](#credits)
+19. [Star history](#star-history)
+20. [Disclaimer](#disclaimer)
 
 ## Overview
 
@@ -94,7 +97,7 @@ does not apply). It does not silently skip the step and hand you a kernel that i
 | Managers | KernelSU builds accept several managers' signatures; BakaSU and KernelSU-Next try the same patch and fall back to their own support; FinaSU trusts its own manager |
 | Network | TCP BBRv3, BBR as the default congestion control |
 | Scheduler and memory | 300 Hz tick, MGLRU enabled by default, ThinLTO or Full LTO |
-| zram | Optional LZ4 + ZSTD, optional LZ4K / LZ4KD with an upgraded LZ4 and a NEON decompressor |
+| Feature | Optional LZ4 + ZSTD, optional LZ4K / LZ4KD with an upgraded LZ4 and a NEON decompressor |
 | Protection | Baseband Guard |
 | Compatibility | NTSync, DroidSpaces, NetHunter, NoMount, Re:Kernel |
 
@@ -167,7 +170,7 @@ match what your phone runs.
 Install the manager that belongs to the variant you flashed. They are not interchangeable: multi-manager support widens
 what the kernel accepts, it does not turn one app into another.
 
-| Variant | Manager |
+| Root | Manager |
 |---|---|
 | KernelSU | [tiann/KernelSU](https://github.com/tiann/KernelSU) |
 | KernelSU-Next | [KernelSU-Next/KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) |
@@ -191,7 +194,9 @@ works.
    | `ANYKERNEL_REPO` | Your AnyKernel3 repository |
    | `KSU_REF` | Pins tiann/KernelSU, used by the KernelSU variants, to a commit, tag or branch. Prefer a full 40-character commit SHA: a tag or branch can move, a SHA cannot, so the build stays reproducible. Its purpose is to keep KernelSU on a revision the project's own KernelSU patches in `patches/` were written for. The build stops if the value does not exist in the repository |
    | `BSU_REF`, `KSUN_REF`, `KSUN_REPO`, `FINA_REF` | Pin another root fork to a branch, tag or repository |
-   | `BBRV3_BACKPORT_URL` | Empty by default. A patch repository to search for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply; see [Optional patches](#optional-patches) |
+   | `BBRV3_BACKPORT_URL` | Patch repository searched for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply. Default `https://github.com/WildKernels/kernel_patches`; `none` turns the search off. See [Optional patches](#optional-patches) |
+   | `RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` | Optional. Override the repository or branch of RKSU (default `rsuntk/KernelSU`) and MamboSU (default `hzzmonetvn/MamboSU`); the default branch is `susfs-rksu-master` for both. Empty means the default |
+   | `HYPERCORE_TIMESTAMP_POLICY`, `HYPERCORE_TIMESTAMP` | Kernel build timestamp policy and, for the `reproducible` policy, its fixed time. See [Build timestamp](#build-timestamp) |
    | `SUSFS_COMMIT` | Pin susfs4ksu to one commit for every variant (default: the branch tip) |
    | `ALLOW_SKIPPED_PATCHES` | `true` lets an exact-version build continue when a required patch does not apply. It has no effect on optional patches, see [Optional patches](#optional-patches) |
    | `BSU_ALLOW_SUSFS_MISMATCH` | `true` removes BakaSU's own SUSFS version guard. Off by default, because it can produce a kernel that builds but misbehaves |
@@ -205,9 +210,9 @@ Start with one variant when testing changes, then enable the rest. A failure in 
 
 ## Workflow options
 
-The Run workflow form lists the options in groups, and every label starts with its group tag.
+The Run workflow form lists the options in four groups. GitHub has no sections, so every label starts with its group: 🚀 Run, 🧩 Kernel, 🔐 Root and ✨ Feature. The form uses all 25 inputs GitHub allows, and the keys never change, so `gh workflow run -f KEY=value` calls keep working.
 
-| Tag | Input | Default | What it does |
+| Group | Input | Default | What it does |
 |---|---|---|---|
 | Run | `TODO` | `kernel` | `defconfig` exports the generated defconfig instead of building a kernel |
 | Run | `TEST` | `no` | `yes` skips the compile and produces placeholder zips, to test the pipeline |
@@ -217,26 +222,28 @@ The Run workflow form lists the options in groups, and every label starts with i
 | Kernel | `KERNEL_EXACT_VERSION` | empty | Pin the Linux version: `6.1.180`, a commit SHA (7 to 40 hex characters), `latest-stable` or `latest-lts` (both scoped to the selected line). Empty keeps the branch default. See [Exact kernel version](#exact-kernel-version) |
 | Kernel | `ALLOW_UNVERIFIED` | off | Lets you choose a source that is not verified for the device. Never unlocks an unsupported source |
 | Kernel | `LTO` | `fullLTO` | `fullLTO`, `thinLTO` or `noneLTO`. Full LTO is the slowest and needs the most RAM |
-| Variant | `BUILD_VANILLA` | on | Vanilla and Vanilla+NoLTO |
-| Variant | `BUILD_KSU` | on | KernelSU without SUSFS |
-| Variant | `BUILD_KSU_SUSFS` | on | KernelSU and BakaSU with SUSFS, standard, Compat and NoDS |
-| Variant | `BUILD_KSUN_SUSFS` | off | KernelSU-Next with SUSFS |
-| Variant | `BUILD_SKSU_SUSFS` | off | SukiSU (`builtin` branch) with SUSFS |
-| Variant | `BUILD_FINA_SUSFS` | off | FinaSU with SUSFS |
-| Variant | `BUILD_KOWSU` | off | KowSU. Its integration does not support SUSFS, so it is a standalone variant |
-| Variant | `BUILD_RKSU_SUSFS` | off | RKSU with SUSFS. Needs the `RKSU_REPO` repository variable |
-| Variant | `BUILD_MAMBO_SUSFS` | off | MamboSU with SUSFS. Needs the `MAMBOSU_REPO` repository variable |
-| Variant | `MM` | on | Try the multi-manager signature patch on BakaSU and KernelSU-Next |
+| Kernel | `TOOLCHAIN` | `neutron` | The compiler: `neutron` (Neutron clang, the latest build) or `aosp` (the Android clang of the kernel line, pinned to an AOSP tag). See [Toolchain](#toolchain) |
+| Root | `BUILD_VANILLA` | on | Vanilla and Vanilla+NoLTO |
+| Root | `BUILD_KSU` | on | KernelSU without SUSFS |
+| Root | `BUILD_KSU_SUSFS` | on | KernelSU and BakaSU with SUSFS, standard, Compat and NoDS |
+| Root | `BUILD_KSUN_SUSFS` | off | KernelSU-Next with SUSFS |
+| Root | `BUILD_SKSU_SUSFS` | off | SukiSU (`builtin` branch) with SUSFS |
+| Root | `BUILD_FINA_SUSFS` | off | FinaSU with SUSFS |
+| Root | `BUILD_KOWSU` | off | KowSU. Its integration does not support SUSFS, so it is a standalone variant |
+| Root | `BUILD_RKSU_SUSFS` | off | RKSU (`rsuntk/KernelSU`) with SUSFS, from its `susfs-rksu-master` branch. The `RKSU_REPO` and `RKSU_REF` variables are optional overrides |
+| Root | `BUILD_MAMBO_SUSFS` | off | MamboSU (`hzzmonetvn/MamboSU`) with SUSFS, from its `susfs-rksu-master` branch. The `MAMBOSU_REPO` and `MAMBOSU_REF` variables are optional overrides |
+| Root | `MM` | on | Try the multi-manager signature patch on BakaSU and KernelSU-Next |
 | Feature | `DROIDSPACES` | on | DroidSpaces container support. When off, the NoDS variants are not built, because they would be identical |
 | Feature | `NH` | on | NetHunter support |
 | Feature | `NM` | off | NoMount |
 | Feature | `REKERNEL` | off | Re:Kernel, built in from Sakion-Team/Re-Kernel |
-| zram | `ZSTD` | off | zram with LZ4 and ZSTD |
-| zram | `LZ4KD` | off | zram LZ4K, LZ4KD and LZ4K_OPLUS, with an upgraded LZ4 and NEON decompressor |
+| Feature | `ZSTD` | off | zram with LZ4 and ZSTD |
+| Feature | `LZ4KD` | off | zram LZ4K, LZ4KD and LZ4K_OPLUS, with an upgraded LZ4 and NEON decompressor |
 
 Bad combinations are rejected by the first job, before any build job starts: an exact version or source id with `All`, a
 version or commit that is not in the selected source, an exact version from another line, a malformed version, an unknown
-source id, a source that is unsupported for the device, and RKSU or MamboSU selected without their repository variable.
+source id, a source that is unsupported for the device, a toolchain that has no entry for a selected kernel line, and an invalid
+timestamp policy.
 You get one clear error on the run page instead of one failure per build job.
 
 **`All` means every kernel line that may be built for the device.** Lines that are unsupported for the device are skipped
@@ -337,6 +344,46 @@ and susfs4ksu commit to the job summary, and the release notes show the kernel a
 
 Default builds (empty `KERNEL_EXACT_VERSION`) behave exactly as before: skipped patches are only reported, not fatal.
 
+## Toolchain
+
+The `TOOLCHAIN` input picks the compiler. The choices live in [`toolchains.json`](toolchains.json); the first job refuses a
+choice that has no entry for a selected kernel line, before any build job starts.
+
+| Id | Compiler | How it is installed |
+|---|---|---|
+| `neutron` (default) | Neutron clang | Neutron's own installer, always the latest build |
+| `aosp` | AOSP clang of the kernel line | One Android prebuilt per line from `android.googlesource.com`, pinned to an immutable AOSP tag so the build is reproducible |
+
+`aosp` has an entry for 6.1 only (`clang-r487747c`, clang 17.0.2, tag `android-14.0.0_r2`), the one pairing that was verified.
+Other lines are refused rather than guessed. To add a line or a compiler, add the entry to `toolchains.json` (kind `tarball`
+takes a plain URL) and its id to the `TOOLCHAIN` options in `build.yml`; `py/toolchain.py validate` checks the file in CI. After
+installing, the build compares the version clang reports with the one the registry names, and the Telegram message and the
+metadata show the registry name with that version (for example `AOSP Clang 17.0.2`). The rest of the pipeline was written
+against Neutron, so a first build with another compiler is the test of it.
+
+## Build timestamp
+
+The kernel build timestamp (`KBUILD_BUILD_TIMESTAMP`, the time in the kernel version line) follows a policy
+([HC-REQ-BUILD-TIMESTAMP-001](build-timestamp.json)). It is resolved before the kernel is compiled; a policy that cannot be
+resolved stops the build, and the host's current time is never used unless the `build-time` policy is selected.
+
+| Policy | The timestamp is | Stable across equivalent builds |
+|---|---|---|
+| `source-derived` (default) | the commit time of the kernel source, recorded with its revision | yes |
+| `reproducible` | the fixed UTC time in `build-timestamp.json` (`reproducible.timestamp`) | yes |
+| `build-time` | the runner clock, read once when the build is planned | no |
+
+Precedence, highest first: the repository variables `HYPERCORE_TIMESTAMP_POLICY` (and `HYPERCORE_TIMESTAMP` for the fixed
+time of `reproducible`), then `build-timestamp.json`. There is no other source. The value is written in UTC in the format of
+`date` (`Thu Nov 26 01:33:39 UTC 2026`). An unknown policy, a malformed time, an unsupported zone or format, or
+`HYPERCORE_TIMESTAMP` with another policy is a validation error in the first job.
+
+The build metadata (`build_timestamp`) keeps the configured policy and where it came from, the selected source, the resolved
+and the effective value, the format and zone, and the source revision. After the compile, the kernel image is read and the
+effective value is compared with the version line the kernel reports: `verified`, `mismatch` (the build stops) or
+`unavailable` (nothing to inspect). So the record tells configured metadata apart from what the kernel actually contains.
+This does not touch `LOCALVERSION`, `KBUILD_BUILD_USER`, `KBUILD_BUILD_HOST`, the installer or its banner.
+
 ## Optional patches
 
 Three patches add an extra and are not needed for a working kernel: `bbrv3.patch` (BBRv3; without it the kernel keeps stock
@@ -349,9 +396,12 @@ Telegram message (the rich message and the plain fallback). It does not stop the
 version**: the exact-version stop applies to required patches only, and the skip is never silent. A required patch is not
 affected by any of this.
 
-`bbrv3.patch` is the only BBRv3 source used. The variable `BBRV3_BACKPORT_URL` can name a patch repository to try an adapted
-backport when the bundled patch does not apply; it is empty by default, and the release notes then say the BBRv3 came from an
-adaptation.
+BBRv3 is tried in this order: the bundled `bbrv3.patch` (Google's series); if it does not apply, an **adapted backport** from
+the repository in `BBRV3_BACKPORT_URL` (default `WildKernels/kernel_patches`, which maintains kABI-adjusted backports and
+separate `-lts` variants for `-lts` branches); and if nothing applies, stock BBR v1. A backport is only used whole (it has to touch
+the same core TCP files as a complete one), only after a dry run against this source tree, preferring the `-lts` variant on an
+`-lts` source branch and the newest otherwise, and the release notes call it an adaptation. Set the variable to `none` to use
+only the bundled patch.
 
 **Patch compatibility.** `patch-compat.json` records, per patch, its origin, the baseline it was written against and the kernel
 range and exact Linux versions it is known for. `verified_versions` stays empty until a real build has confirmed a version.
@@ -366,6 +416,12 @@ When a run finishes, your bot posts every kernel as its own message.
 **What a message contains**
 
 - a table with the kernel version, a link to the kernel source and branch, the toolchain, and the LTO mode;
+- When several kernels have identical tables (same kernel, source, toolchain, LTO and feature results), they are posted as
+  **one message**: the tables once, then each root solution button followed by its zip. Kernels that differ (for example the
+  NoLTO ones, or builds without DroidSpaces) get a message of their own. The first message notifies; the others are silent. If
+  Telegram explicitly refuses a combined message, each kernel is sent as its own rich message instead.
+- A **Builder** row links to the repository that builds and publishes the kernel (this one). The Source, Branch and Commit rows
+  keep showing where the kernel tree itself comes from.
 - a second table with the feature switches: Mountless Engine (NoMount), Droidspaces, Re:Kernel, NTSync, Baseband Guard,
   LZ4+ZSTD, LZ4KD, MGLRU and BBRv3. Enabled is green, disabled and skipped are red. A chip links to the project and shows its
   version when the build knows it. NTSync, Baseband Guard, MGLRU and BBRv3 are shown from what the build recorded (applied,
@@ -437,6 +493,9 @@ failing step in the job page shows a one-line error.
 | `kernel-patches/`, `patches/` | Kernel and root-fork patches |
 | `zram/` | Upgraded LZ4 library and NEON decompressor used by the LZ4KD option |
 | `sources.json`, `SOURCES.md` | The kernel source registry and its documentation |
+| `toolchains.json`, `py/toolchain.py` | The compilers the `TOOLCHAIN` input can select, and their validator |
+| `build-timestamp.json`, `py/build_timestamp.py` | The kernel build timestamp policy, its resolver and the check of the built kernel |
+| `patch-compat.json`, `PATCH_ORIGINS.md`, `.github/scripts/patch_compat.py` | Where each patch comes from and which kernels it is known for |
 | `PROBE.md`, `py/module_probe.py` | The read-only compatibility probe: how a release string interacts with module loading |
 | `MANAGED_SOURCES.md` | Requirements for moving to a HyperCore-managed source (documentation only, nothing created) |
 | `py/` | Build matrix, source registry (`sources.py`), exact-version helpers and KMI helpers |

@@ -36,7 +36,9 @@ def call(method, fields, upload=None):
     for k, v in fields.items():
         cmd += ["--form-string", f"{k}={v}"]
     if upload:
-        cmd += ["-F", f"{upload[0]}=@{upload[1]}"]
+        # One (name, path) pair, or a list of them for a message that carries several files
+        for name, path in ([upload] if isinstance(upload, tuple) else upload):
+            cmd += ["-F", f"{name}=@{path}"]
     cfg = f'url = "https://api.telegram.org/bot{TOKEN}/{method}"\n'
     out = subprocess.run(cmd, input=cfg, capture_output=True, text=True)
     try:
@@ -87,9 +89,10 @@ def chip(label, url=None, style=None):
 
 
 def onoff(v, url=None, label=None):
-    """Green "Enable" or red "Disable". With a url the green chip becomes a link to the project."""
+    """Green "Enable" or red "Disable". With a url the chip becomes a blue link to the project."""
     if v:
-        return chip(label or "Enable", url, "success")
+        # A link to the project is blue, like the version chips of other release channels; a plain switch is green
+        return chip(label or "Enable", url, "primary" if url else "success")
     return chip("Disable", None, "danger")
 
 
@@ -152,6 +155,15 @@ def toolchain(raw):
     return re.sub(r"(?i)clang", "Clang", t) or "Unknown"
 
 
+def toolchain_label(meta):
+    """The selected toolchain by its registry name and the clang version it reports ("AOSP Clang 17.0.2"). Metadata
+    without that record falls back to the raw compiler line."""
+    tc = meta.get("toolchain") or {}
+    if tc.get("label"):
+        return f"{tc['label']} {tc['version']}".strip() if tc.get("version") else tc["label"]
+    return toolchain(meta.get("compiler"))
+
+
 def lto_label(raw):
     return {"thinLTO": "ThinLTO", "fullLTO": "FullLTO", "noneLTO": "NoLTO"}.get(raw, raw or "Unknown")
 
@@ -197,6 +209,10 @@ def build_blocks(meta, zip_path, attach):
     t1 = [
         [cell("Kernel"), cell(f"Linux {meta.get('linux', '')}")],
     ]
+    if E("SOURCE_REPO"):
+        # The repository that builds and publishes this kernel (the patches and the releases come from there). The kernel
+        # source rows below stay what they are: where the kernel tree itself comes from.
+        t1.append([cell("Builder"), cell(chip(E("SOURCE_REPO").rstrip("/").split("/")[-1], f"https://github.com/{E('SOURCE_REPO')}"))])
     if repo:
         repo_url, branch_url = source_urls(repo, branch)
         t1.append([cell(source_label(meta)), cell(chip(repo.rstrip("/").split("/")[-1], repo_url))])
@@ -211,7 +227,7 @@ def build_blocks(meta, zip_path, attach):
         t1.append([cell("Upstream"), cell(chip(up_short.split("/")[-1], up_url))])
         if up_branch:
             t1.append([cell("Upstream branch"), cell(chip(up_branch, up_branch_url))])
-    t1.append([cell("Toolchain"), cell(toolchain(meta.get("compiler")))])
+    t1.append([cell("Toolchain"), cell(toolchain_label(meta))])
     lto = lto_label(meta.get("lto"))
     t1.append([cell("LTO"), cell(chip(lto, None, "danger" if lto == "NoLTO" else "success"))])
 
@@ -250,6 +266,52 @@ def build_blocks(meta, zip_path, attach):
     return blocks
 
 
+# What the two tables of a message show. Kernels whose values are all equal share one message; the root solution,
+# SuSFS version and zip name are per file and are not part of the key.
+GROUP_KEYS = ("linux", "source_repo", "source_branch", "commit", "source_overridden", "provenance", "compiler", "toolchain",
+              "lto", "features", "feature_versions", "feature_repos", "feature_status", "skipped_optional")
+
+
+def group_key(meta):
+    return json.dumps({k: meta.get(k) for k in GROUP_KEYS}, sort_keys=True, default=str)
+
+
+def group_items(items):
+    """Group (zip_path, meta) pairs whose tables would be identical, in order of first appearance."""
+    groups, index = [], {}
+    for item in items:
+        key = group_key(item[1])
+        if key not in index:
+            index[key] = len(groups)
+            groups.append([])
+        groups[index[key]].append(item)
+    return groups
+
+
+def attach_name(i):
+    return f"kernelzip{i}"
+
+
+def build_group_blocks(items):
+    """One message for several zips of the same kernel: the tables once, the Release / CI / Commit row once, then for every
+    zip its root solution button followed by the file. A single zip keeps the layout of build_blocks."""
+    if len(items) == 1:
+        return build_blocks(items[0][1], items[0][0], "kernelzip")
+    base = build_blocks(items[0][1], items[0][0], attach_name(0))
+    blocks = [b for b in base if b["type"] == "table"]
+    links = [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+    blocks += links
+    for i, (z, meta) in enumerate(items):
+        label, url = root_label(meta)
+        if label and url:
+            button = {"text": label, "url": url, "style": "primary"}
+        else:
+            button = {"text": meta.get("variant") or label or "Vanilla", "disabled": {}, "style": "primary"}
+        blocks.append({"type": "buttons", "buttons": [button], "align": "center"})
+        blocks.append({"type": "document", "document": {"type": "document", "media": f"attach://{attach_name(i)}"}})
+    return blocks
+
+
 def _plain_button(b):
     return {k: v for k, v in b.items() if k != "style"} if isinstance(b, dict) else b
 
@@ -280,13 +342,22 @@ def is_style_rejection(desc):
     return d.startswith("Bad Request") and re.search(r"\bstyle\b", d, re.I) is not None
 
 
-def send_rich(meta, zip_path, silent, styled=True):
-    blocks = build_blocks(meta, zip_path, "kernelzip")
+def send_rich_group(items, silent, styled=True):
+    """Send (zip_path, meta) pairs of one kernel as a single rich message."""
+    blocks = build_group_blocks(items)
     if not styled:
         blocks = strip_styles(blocks)
     fields = common({"rich_message": json.dumps({"blocks": blocks, "skip_entity_detection": True}),
                      "disable_notification": "true" if silent else "false"})
-    return call("sendRichMessage", fields, ("kernelzip", zip_path))
+    if len(items) == 1:
+        uploads = ("kernelzip", items[0][0])
+    else:
+        uploads = [(attach_name(i), z) for i, (z, _) in enumerate(items)]
+    return call("sendRichMessage", fields, uploads)
+
+
+def send_rich(meta, zip_path, silent, styled=True):
+    return send_rich_group([(zip_path, meta)], silent, styled)
 
 
 def fallback_caption(meta):
@@ -295,7 +366,7 @@ def fallback_caption(meta):
     prov = meta.get("provenance") or {}
     lines = [f"<b>{html.escape(meta.get('variant', ''))}</b>",
              f"Kernel: Linux {html.escape(meta.get('linux', ''))}",
-             f"Toolchain: {html.escape(toolchain(meta.get('compiler')))}",
+             f"Toolchain: {html.escape(toolchain_label(meta))}",
              f"LTO: {html.escape(lto_label(meta.get('lto')))}"]
     if meta.get("source_repo"):
         lines.append(f"{source_label(meta)}: {html.escape(meta['source_repo'])} @ {html.escape(meta.get('source_branch', ''))}")
@@ -339,30 +410,55 @@ def main():
     rich_ok = True
     styled_ok = True
 
-    for i, z in enumerate(zips):
-        name = os.path.basename(z)
+    items = []
+    for z in zips:
         if os.path.getsize(z) > LIMIT:
-            print(f"::warning::{name} is over the 50 MB bot limit; not uploaded")
+            print(f"::warning::{os.path.basename(z)} is over the 50 MB bot limit; not uploaded")
             continue
-        if i:
+        items.append((z, load_meta(z)))
+
+    # Kernels with identical tables share one message (tables once, then each zip under its root solution)
+    for gi, group in enumerate(group_items(items)):
+        if gi:
             time.sleep(2)  # stay under the per-chat rate limit
-        meta = load_meta(z)
-        silent = i > 0
+        silent = gi > 0
         if rich_ok:
-            ok, desc = send_rich(meta, z, silent, styled=styled_ok)
+            ok, desc = send_rich_group(group, silent, styled=styled_ok)
             if not ok and styled_ok and is_style_rejection(desc):
                 # Telegram refused the button colours themselves, so nothing was posted: try once without them
                 print(f"::warning::sendRichMessage rejected the button colours ({desc}); retrying without colours")
                 styled_ok = False
-                ok, desc = send_rich(meta, z, silent, styled=False)
-            if not ok:
+                ok, desc = send_rich_group(group, silent, styled=False)
+            if not ok and len(group) > 1 and desc.startswith("Bad Request"):
+                # Telegram explicitly refused the combined message, so nothing was posted: send each kernel as its own
+                # rich message instead (never after a network error or timeout, where the first one may have arrived)
+                print(f"::warning::Telegram refused the combined message ({desc}); sending each kernel separately")
+                ok = True
+                for j, member in enumerate(group):
+                    if j:
+                        time.sleep(2)
+                    ok1, desc1 = send_rich_group([member], silent or j > 0, styled=styled_ok)
+                    if not ok1:
+                        ok, desc = False, desc1
+                        failed_member = j
+                        break
+                if not ok:
+                    print(f"::warning::sendRichMessage failed ({desc}); falling back to plain documents")
+                    rich_ok = False
+                    group = group[failed_member:]
+            elif not ok:
                 print(f"::warning::sendRichMessage failed ({desc}); falling back to plain documents")
                 rich_ok = False
+            elif len(group) > 1:
+                print(f"Posted {len(group)} kernels in one message ({os.path.basename(group[0][0])} and others)")
         if not rich_ok:
-            ok, desc = send_fallback(meta, z, silent)
-        if not ok:
-            print(f"::error::Telegram upload of {name} failed: {desc}")
-            failed = True
+            for j, (z, meta) in enumerate(group):
+                if j:
+                    time.sleep(2)
+                ok, desc = send_fallback(meta, z, silent or j > 0)
+                if not ok:
+                    print(f"::error::Telegram upload of {os.path.basename(z)} failed: {desc}")
+                    failed = True
 
     if not zips or result != "success":
         text = "<b>No kernels were produced.</b>" if not zips else \

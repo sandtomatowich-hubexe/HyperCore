@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""BBRv3: the bundled patch is the only source used by default. An adapted backport is tried only when BBRV3_BACKPORT_URL
-names a patch repository, and is then taken whole (it has to touch every file a complete one touches). When nothing
-applies the kernel keeps stock BBR v1 and the patch is reported as skipped. The patch repositories in these tests are
-local fixtures."""
+"""BBRv3: the bundled patch is tried first. When it does not apply, an adapted backport is taken from the patch repository
+named in BBRV3_BACKPORT_URL (the workflow defaults it to WildKernels/kernel_patches; empty or "none" turns it off),
+whole only (it has to touch every file a complete one touches), after a dry run, preferring the -lts variant on an -lts
+branch. When nothing applies the kernel keeps stock BBR v1 and the patch is reported as skipped. The patch repositories
+in these tests are local fixtures."""
 
 import os
 import subprocess
@@ -53,10 +54,10 @@ class Bbrv3(unittest.TestCase):
             p.write_text(text)
         git(self.up, "git init -q . && git add -A && git commit -qm up")
 
-    def run_bash(self, url="default"):
+    def run_bash(self, url="default", branch=""):
         url = str(self.up) if url == "default" else url
         script = (f'set -eo pipefail\nexport WORKDIR="{self.t}" KERNEL_PATCHES="{self.kp}" KERNEL_VERSION=6.1 LINUX_VERSION=6.1.193\n'
-                  f'export BBRV3_BACKPORT_URL="{url or ""}"\nsource "{ROOT}/functions.sh" 2>/dev/null\nsource "{ROOT}/functions-extra.sh" 2>/dev/null\n'
+                  f'export BBRV3_BACKPORT_URL="{url or ""}" KERNEL_BRANCH="{branch}"\nsource "{ROOT}/functions.sh" 2>/dev/null\nsource "{ROOT}/functions-extra.sh" 2>/dev/null\n'
                   f'cd "{self.tree}"\napply_bbrv3; echo "rc=$? version=[$BBRV3_VERSION] repo=[$BBRV3_REPO]"\n')
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
 
@@ -65,6 +66,34 @@ class Bbrv3(unittest.TestCase):
         r = self.run_bash(url=str(self.t / "does-not-exist"))
         self.assertIn("rc=0 version=[Google] repo=[google/bbr]", r.stdout, r.stdout + r.stderr)
         self.assertTrue((self.tree / "net/ipv4/tcp_plb.c").exists())
+
+    def test_the_value_none_turns_the_backport_search_off(self):
+        self.make_tree("b"); self.bundled("a")
+        self.upstream({"common/bbrv3/bbrv3_6.1.patch": patch_text("b")})
+        r = self.run_bash(url="none")
+        self.assertIn("rc=0 version=[] repo=[]", r.stdout, r.stdout + r.stderr)
+        self.assertEqual((self.tree / "net/ipv4/tcp_bbr.c").read_text().splitlines()[1], "old-b")
+
+    def test_an_lts_branch_prefers_the_lts_variant_over_a_newer_monthly_one(self):
+        self.make_tree("b"); self.bundled("a")
+        self.upstream({"common/bbrv3/bbrv3_6.1_2026-10.patch": patch_text("b").replace("new-b", "new-monthly"),
+                       "common/bbrv3/bbrv3_6.1_lts.patch": patch_text("b").replace("new-b", "new-lts")})
+        self.run_bash(branch="android14-6.1-lts")
+        self.assertEqual((self.tree / "net/ipv4/tcp_bbr.c").read_text().splitlines()[1], "new-lts")
+
+    def test_a_non_lts_branch_takes_the_newest_monthly_variant(self):
+        self.make_tree("b"); self.bundled("a")
+        self.upstream({"common/bbrv3/bbrv3_6.1_2026-09.patch": patch_text("b").replace("new-b", "new-sep"),
+                       "common/bbrv3/bbrv3_6.1_2026-10.patch": patch_text("b").replace("new-b", "new-oct")})
+        self.run_bash(branch="android14-6.1")
+        self.assertEqual((self.tree / "net/ipv4/tcp_bbr.c").read_text().splitlines()[1], "new-oct")
+
+    def test_the_variant_that_does_not_fit_is_skipped_for_the_one_that_does(self):
+        self.make_tree("b"); self.bundled("a")
+        self.upstream({"common/bbrv3/bbrv3_6.1_lts.patch": patch_text("zzz"), "common/bbrv3/bbrv3_6.1_2026-10.patch": patch_text("b")})
+        r = self.run_bash(branch="android14-6.1-lts")
+        self.assertIn("rc=0 version=[adapted", r.stdout, r.stdout + r.stderr)
+        self.assertEqual((self.tree / "net/ipv4/tcp_bbr.c").read_text().splitlines()[1], "new-b")
 
     def test_without_an_explicit_backport_url_nothing_replaces_the_bundled_patch(self):
         self.make_tree("b"); self.bundled("a")
