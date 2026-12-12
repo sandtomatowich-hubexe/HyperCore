@@ -294,6 +294,8 @@ jobs:
           BUILD_KOWSU: ${{ github.event.inputs.BUILD_KOWSU }}
           BUILD_RKSU_SUSFS: ${{ github.event.inputs.BUILD_RKSU_SUSFS }}
           BUILD_MAMBO_SUSFS: ${{ github.event.inputs.BUILD_MAMBO_SUSFS }}
+          # MidoriSU has no checkbox (the form is at GitHub's limit of 25 inputs): `kernel-all`, or this repository variable
+          BUILD_MIDORI_SUSFS: ${{ vars.BUILD_MIDORI_SUSFS }}
           # TODO=kernel-all builds every variant, whatever the variant checkboxes say
           BUILD_ALL: ${{ github.event.inputs.TODO == 'kernel-all' }}
         run: |
@@ -378,6 +380,8 @@ jobs:
           RKSU_REF: ${{ vars.RKSU_REF }}
           MAMBOSU_REPO: ${{ vars.MAMBOSU_REPO }}
           MAMBOSU_REF: ${{ vars.MAMBOSU_REF }}
+          MIDORISU_REPO: ${{ vars.MIDORISU_REPO }}
+          MIDORISU_REF: ${{ vars.MIDORISU_REF }}
           KSUN_REPO: ${{ vars.KSUN_REPO }}
           ZSTD: ${{ inputs.ZSTD }}
           LZ4KD: ${{ inputs.LZ4KD }}

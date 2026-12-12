@@ -103,7 +103,7 @@ brand_anykernel() {
     ts="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["effective_kbuild_build_timestamp"])' "$tsrec")" || exit 1
     python3 "$WORKDIR/py/identity.py" banner --record "$rec" --timestamp "$ts" --build-number "${KBUILD_BUILD_VERSION:-1}" > "$WORKDIR/hypercore-banner.txt" || exit 1
     python3 "$WORKDIR/scripts/anykernel/brand.py" --dir "$ak" --banner "$WORKDIR/hypercore-banner.txt" \
-        --version-line "$IDENT_BRAND ${RELEASE:-} (Linux $LINUX_VERSION)" --report "$WORKDIR/installer-branding.json" || exit 1
+        --brand "$IDENT_BRAND" --community "$IDENT_COMMUNITY_LINE" --version-line "$IDENT_BRAND ${RELEASE:-} (Linux $LINUX_VERSION)" --report "$WORKDIR/installer-branding.json" || exit 1
     left="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["leftover"]))' "$WORKDIR/installer-branding.json")"
     if [ "$left" != "0" ]; then
         warning "The installer still mentions the template's previous project ($left place(s)); see installer-branding.json"
@@ -193,10 +193,11 @@ install_toolchain() {
     success "$TC_LABEL ready: clang ${TOOLCHAIN_VERSION:-unknown}"
 }
 
-# RKSU and MamboSU: which repository and branch to integrate. Both default to the projects' own repositories, so the
+# RKSU, MamboSU and MidoriSU: which repository and branch to integrate. Both default to the projects' own repositories, so the
 # RKSU_REPO / RKSU_REF and MAMBOSU_REPO / MAMBOSU_REF repository variables are optional overrides (empty means default).
 #   RKSU     rsuntk/KernelSU (Rissu's fork)
 #   MamboSU  hzzmonetvn/MamboSU (a fork of RapliVx/KernelSU)
+#   MidoriSU midori01/KernelSU
 # The branch is found, not assumed: with SUSFS the first of susfs-rksu-master, master, main that exists in that repository
 # (git ls-remote), without SUSFS the first of master, main. A branch named in a variable has to exist. Whether the chosen tree
 # carries SUSFS itself is decided afterwards (ksu_tree_has_susfs); if it does not, SUSFS is applied as a required patch.
@@ -206,6 +207,7 @@ resolve_root_fork() {
     case "$1" in
         RKSU)  ROOT_LABEL="RKSU";    ROOT_REPO="${RKSU_REPO:-rsuntk/KernelSU}";       want="${RKSU_REF:-}" ;;
         MAMBO) ROOT_LABEL="MamboSU"; ROOT_REPO="${MAMBOSU_REPO:-hzzmonetvn/MamboSU}"; want="${MAMBOSU_REF:-}" ;;
+        MIDORI) ROOT_LABEL="MidoriSU"; ROOT_REPO="${MIDORISU_REPO:-midori01/KernelSU}"; want="${MIDORISU_REF:-}" ;;
         *) error "resolve_root_fork: unknown root fork '$1'"; return 1 ;;
     esac
     # "command git": the retrying git wrapper prints its progress on stdout, which would end up in the branch list
@@ -662,7 +664,7 @@ write_tg_meta() {
         FINA) rname="FinaSU";        rrepo="LyraVoid/FinaSU" ;;
         SKSU) rname="SukiSU-Ultra";  rrepo="${SKSU_REPO:-SukiSU-Ultra/SukiSU-Ultra}" ;;
         KOWSU) rname="KowSU";        rrepo="${KOWSU_REPO:-KOWX712/KernelSU}" ;;
-        RKSU|MAMBO) rname="${ROOT_LABEL:-$KSU}"; rrepo="${ROOT_REPO:-}" ;;
+        RKSU|MAMBO|MIDORI) rname="${ROOT_LABEL:-$KSU}"; rrepo="${ROOT_REPO:-}" ;;
     esac
     if [ -n "$rname" ] && [ -e "$KSRC/drivers/kernelsu" ]; then
         root="$(dirname "$(readlink -f "$KSRC/drivers/kernelsu")")"
@@ -687,6 +689,17 @@ write_tg_meta() {
 import json, os
 e = os.environ.get
 def flag(k): return e(k, "false") == "true"
+
+def _managers():
+    """code -> best result of that manager's lookups (applied, already, skipped); a manager may have several repositories"""
+    rank, out = {"skipped": 0, "already": 1, "applied": 2}, {}
+    path = e("META_MGR_FILE")
+    for line in (open(path).read().splitlines() if path and os.path.exists(path) else []):
+        parts = line.split("|")
+        if len(parts) >= 3 and (parts[0] not in out or rank.get(parts[2], 0) > rank.get(out[parts[0]], 0)):
+            out[parts[0]] = parts[2]
+    return out
+
 meta = {
     "zip": e("ZIP_NAME"), "variant": e("META_VARIANT"), "linux": e("META_LINUX"),
     "source_repo": e("SRC_REPO"), "source_branch": e("SRC_BRANCH"),
@@ -708,7 +721,7 @@ meta = {
     "identity": (json.load(open(e("META_ID_FILE"))) if e("META_ID_FILE") and os.path.exists(e("META_ID_FILE")) else {}),
     "installer": (json.load(open(e("META_INST_FILE"))) if e("META_INST_FILE") and os.path.exists(e("META_INST_FILE")) else {}),
     # Managers whose signature this kernel accepts beyond its own (all-managers option): code -> applied / already / skipped
-    "managers": {l.split("|")[0]: l.split("|")[2] for l in (open(e("META_MGR_FILE")).read().splitlines() if e("META_MGR_FILE") and os.path.exists(e("META_MGR_FILE")) else []) if l.count("|") >= 2},
+    "managers": _managers(),
     # What the build recorded for the features it integrates itself: applied / skipped / not_attempted
     "toolchain": {k: v for k, v in (("id", e("META_TC_ID")), ("label", e("META_TC_LABEL")), ("version", e("META_TC_VERSION")), ("source", e("META_TC_SOURCE"))) if v},
     "build_timestamp": (json.load(open(e("META_TS_FILE"))) if e("META_TS_FILE") and os.path.exists(e("META_TS_FILE")) else {}),

@@ -61,6 +61,10 @@ BUILD_CONFIGS: Dict[str, List[Dict[str, Any]]] = {
 	"BUILD_MAMBO_SUSFS": [
 		config(name="MamboSU+SUSFS", KSU="MAMBO", KSU_SUSFS="true"),
 		config(name="Compat+MamboSU+SUSFS", KSU="MAMBO", KSU_COMPAT="true", KSU_SUSFS="true")
+	],
+	"BUILD_MIDORI_SUSFS": [
+		config(name="MidoriSU+SUSFS", KSU="MIDORI", KSU_SUSFS="true"),
+		config(name="Compat+MidoriSU+SUSFS", KSU="MIDORI", KSU_COMPAT="true", KSU_SUSFS="true")
 	]
 }
 

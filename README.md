@@ -198,7 +198,8 @@ works.
    | `BSU_REF`, `KSUN_REF`, `KSUN_REPO`, `FINA_REF` | Pin another root fork to a branch, tag or repository |
    | `BBRV3_BACKPORT_URL` | Patch repository searched for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply. Default `https://github.com/WildKernels/kernel_patches`; `none` turns the search off. See [Optional patches](#optional-patches) |
    | `RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` | Optional. Override the repository or branch of RKSU (default `rsuntk/KernelSU`) and MamboSU (default `hzzmonetvn/MamboSU`). Without `_REF` the branch is looked up in the repository; a `_REF` that does not exist stops the build and lists the branches that do. Empty means the default |
-   | `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST`, `HYPERCORE_KMI_GENERATION` | Override the matching field of `build-identity.json`. See [Kernel identity](#kernel-identity) |
+   | `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST`, `HYPERCORE_KMI_GENERATION`, `HYPERCORE_COMMUNITY_URL` | Override the matching field of `build-identity.json`. See [Kernel identity](#kernel-identity) |
+   | `BUILD_MIDORI_SUSFS`, `MIDORISU_REPO`, `MIDORISU_REF` | MidoriSU (`midori01/KernelSU`) with SUSFS has no checkbox, because the form is at GitHub's limit of 25 inputs. It is built by `TODO=kernel-all`, or on every run when the variable `BUILD_MIDORI_SUSFS` is `true`. The other two override its repository and branch like RKSU's |
    | `MM_RELEASE_SIGNATURES` | `false` keeps the fixed manager list of the multiple-managers patch and does not read the managers' releases. See [All managers](#all-managers) |
    | `HYPERCORE_TIMESTAMP_POLICY`, `HYPERCORE_TIMESTAMP` | Kernel build timestamp policy and, for the `reproducible` policy, its fixed time. See [Build timestamp](#build-timestamp) |
    | `SUSFS_COMMIT` | Pin susfs4ksu to one commit for every variant (default: the branch tip) |
@@ -394,7 +395,7 @@ A HyperCore kernel names itself in four places, from one file, [`build-identity.
 
 | Where | Value (for the default file) |
 |---|---|
-| Kernel release (`uname -r`, "Kernel Version" in the manager) | `6.1.193-android14-11-HyperCore`: Linux version, the Android release, the KMI generation read from the kernel source (`KMI_GENERATION=` in its `build.config` files) and the brand. If the generation cannot be read and `HYPERCORE_KMI_GENERATION` is not set, that part is left out, not guessed |
+| Kernel release (`uname -r`, "Kernel Version" in the manager) | `6.1.193-android14-11-HyperCore`: Linux version, the Android release, the KMI generation and the brand. The generation is `HYPERCORE_KMI_GENERATION` if set, else `KMI_GENERATION=` from the kernel source's `build.config` files, else `kmi_generation_default` of the file (11); with none of them that part is left out, not guessed |
 | Builder (`uname -v`) | `Sep @ MqDeadline` (`KBUILD_BUILD_USER` and `KBUILD_BUILD_HOST`), followed by the build timestamp |
 | Root manager "Kernel driver version" | `<tag>-HyperCore`, written into `KSU_VERSION_FULL` of the KernelSU fork's `kernel/Kbuild` for every fork that defines it on one line (BakaSU does). A fork that does not is left alone and the metadata says so |
 | Installer banner | the HyperCore banner (art, `Android Kernel Engineering`, kernel release, device, builder, `#1 <timestamp>`), written as the `banner` file AnyKernel3 prints |
@@ -403,9 +404,11 @@ The repository variables `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_B
 override the file; invalid values are refused in the first job. After the compile the kernel image is read: a release that does
 not match stops the build, and the driver name is reported as `verified`, `not_found` or `not_applied` in the metadata.
 
-The installer template (`ANYKERNEL_REPO`) is another project's. The build writes the banner over its `banner` file, removes a
-block of `ui_print` lines in `anykernel.sh` that names the template's previous project, and lists every mention that is left in
-the job summary and in the metadata (`installer`), so a leftover is visible rather than silent.
+The installer template (`ANYKERNEL_REPO`) is another project's, and its `anykernel.sh` prints the old project's name and its
+maintainer's Telegram link. The build writes the banner over the template's `banner` file, rewrites those print lines (the old
+name becomes the brand, so the "Supported:" status line keeps working; the maintainer's link becomes the community line: the
+link in `community_url` / `HYPERCORE_COMMUNITY_URL`, which ships as `https://t.me/MqDeadline`; without one, this repository), and then lists every mention that is left in the job
+summary and in the metadata (`installer`), so a leftover is visible rather than silent.
 
 ## All managers
 
@@ -414,8 +417,10 @@ multiple-managers patch is extended at build time: for every manager in [`manage
 the newest release is downloaded, its signing certificate is read and added to the kernel's list. Nothing is taken from memory:
 the certificate is whatever the manager's own release is signed with. A manager whose release cannot be fetched or read is
 skipped and reported (job summary and the `managers` field of the metadata), never guessed. `MM_RELEASE_SIGNATURES=false` keeps
-the fixed list only. `managers.json` also holds each manager's Telegram channel (`telegram`); the root button of a release opens
-that channel, and the manager's GitHub repository when none is recorded.
+the fixed list only. `managers.json` also holds each manager's Telegram channel (`telegram`): KernelSU, KowSU, KernelSU-Next, BakaSU, RKSU and SukiSU
+are recorded (the SukiSU channel was reported as gone). The root button of a release opens that channel, and the manager's GitHub
+repository when none is recorded (FinaSU, MamboSU, MidoriSU, WildKSU). SukiSU's manager is SukiSU Nova; its signature is read from
+`SukiSU-Nova/SukiSU-Nova` and `SukiSU-Ultra/SukiSU-Ultra`.
 
 ## Optional patches
 

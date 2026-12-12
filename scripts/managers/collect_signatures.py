@@ -94,21 +94,24 @@ def main(argv):
     for code, m in reg.items():
         if only and code not in only:
             continue
-        repo = m.get("apk_repo")
-        if not repo:
+        repos = m.get("apk_repo") or []
+        repos = [repos] if isinstance(repos, str) else list(repos)
+        if not repos:
             lines.append(f"{code}|{m['name']}|skipped|||no apk_repo in managers.json")
             continue
-        try:
-            size, h, where = certificate(repo)
-        except Exception as e:
-            lines.append(f"{code}|{m['name']}|skipped|||{str(e)[:200]}")
-            continue
-        if h in existing or h in seen:
-            lines.append(f"{code}|{m['name']}|already|{size}|{h}|{where}")
-            continue
-        seen.add(h)
-        entries.append((m["name"], size, h))
-        lines.append(f"{code}|{m['name']}|applied|{size}|{h}|{where}")
+        for repo in repos:
+            label = m["name"] if len(repos) == 1 else f"{m['name']} ({repo})"
+            try:
+                size, h, where = certificate(repo)
+            except Exception as e:
+                lines.append(f"{code}|{label}|skipped|||{str(e)[:200]}")
+                continue
+            if h in existing or h in seen:
+                lines.append(f"{code}|{label}|already|{size}|{h}|{where}")
+                continue
+            seen.add(h)
+            entries.append((label, size, h))
+            lines.append(f"{code}|{label}|applied|{size}|{h}|{where}")
     if entries:
         Path(a.into).write_text(add_entries(a.into, entries))
     if a.report:

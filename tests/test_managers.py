@@ -58,8 +58,12 @@ class Registry(unittest.TestCase):
             self.assertIn("telegram", m, code)
 
     def test_the_build_sh_root_codes_are_all_known(self):
-        for code in ("KSU", "BSU", "KSUN", "FINA", "SKSU", "KOWSU", "RKSU", "MAMBO"):
+        for code in ("KSU", "BSU", "KSUN", "FINA", "SKSU", "KOWSU", "RKSU", "MAMBO", "MIDORI"):
             self.assertIn(code, REG)
+
+    def test_sukisu_is_collected_from_its_manager_repository_first(self):
+        self.assertEqual(REG["SKSU"]["apk_repo"][0], "SukiSU-Nova/SukiSU-Nova")
+        self.assertEqual(REG["MIDORI"]["repo"], "midori01/KernelSU")
 
     def test_a_telegram_link_is_a_t_me_address_or_empty(self):
         for code, m in REG.items():
@@ -103,6 +107,30 @@ class Collect(unittest.TestCase):
         rep = self.run_collect({"tiann/KernelSU": [self.apk("k.apk", cert)]}, only="KSU")
         self.assertEqual(rep[0][2], "already")
         self.assertEqual(self.header.read_text().count(hashlib.sha256(cert).hexdigest()), 1)
+
+    def test_a_manager_with_two_repositories_gets_an_entry_for_each_distinct_key(self):
+        reg = self.d / "reg.json"
+        reg.write_text(json.dumps({"managers": {"SKSU": {"name": "SukiSU", "apk_repo": ["a/Nova", "b/Ultra"]}}}))
+        rel = self.d / "r.json"
+        rel.write_text(json.dumps({"a/Nova": [self.apk("a.apk", b"nova" * 20)], "b/Ultra": [self.apk("b.apk", b"ultra" * 20)]}))
+        out = self.d / "rep.txt"
+        r = subprocess.run(["python3", str(ROOT / "scripts/managers/collect_signatures.py"), "--into", str(self.header), "--registry", str(reg), "--report", str(out)],
+                           capture_output=True, text=True, env=dict(os.environ, MANAGER_RELEASES_JSON=str(rel)))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        states = [l.split("|")[2] for l in out.read_text().splitlines()]
+        self.assertEqual(states, ["applied", "applied"])
+        self.assertIn(hashlib.sha256(b"nova" * 20).hexdigest(), self.header.read_text())
+        self.assertIn(hashlib.sha256(b"ultra" * 20).hexdigest(), self.header.read_text())
+
+    def test_the_metadata_keeps_the_best_result_of_a_managers_repositories(self):
+        w = self.d
+        (w / "artifacts").mkdir(exist_ok=True)
+        (w / "manager-signatures.txt").write_text("SKSU|SukiSU (a/Nova)|skipped|||no release\nSKSU|SukiSU (b/Ultra)|applied|0x1|h|x\nKSU|KernelSU|skipped|||x\n")
+        script = (f'set -eo pipefail\nexport WORKDIR="{w}" KSRC="{w}/k" RELEASE_DIR="{w}/artifacts" OUTDIR=x KSU=KSU VARIANT=KSU LTO=noneLTO LINUX_VERSION=6.1.193 '
+                  f'KERNEL_VERSION=6.1 KERNEL_REPO=https://github.com/e/c KERNEL_BRANCH=b\nsource "{ROOT}/functions.sh" 2>/dev/null\nsource "{ROOT}/functions-extra.sh" 2>/dev/null\ncd "{w}"\nwrite_tg_meta m.zip\n')
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.loads((w / "artifacts/m.meta.json").read_text())["managers"], {"SKSU": "applied", "KSU": "skipped"})
 
     def test_two_managers_signed_with_one_key_give_one_entry(self):
         cert = b"shared-key" * 10
@@ -176,8 +204,15 @@ class Telegram(unittest.TestCase):
         self.assertEqual(url, "https://t.me/rsukrnlsu")
         self.assertTrue(label.startswith("RKSU v1"))
 
+    def test_the_recorded_channels_are_the_ones_given(self):
+        want = {"KernelSU": "https://t.me/KernelSU_group", "KowSU": "https://t.me/kowsu_build", "KernelSU-Next": "https://t.me/ksunext_ci",
+                "BakaSU": "https://t.me/BakaSU_Grp", "SukiSU-Ultra": "https://t.me/Sukiksu", "RKSU": "https://t.me/rsukrnlsu"}
+        for name, link in want.items():
+            self.assertEqual(tg.manager_channel(name), link, name)
+
     def test_without_a_channel_the_button_opens_the_repository(self):
-        self.assertEqual(tg.root_label(meta("KernelSU", "tiann/KernelSU"))[1], "https://github.com/tiann/KernelSU")
+        self.assertEqual(tg.root_label(meta("FinaSU", "LyraVoid/FinaSU"))[1], "https://github.com/LyraVoid/FinaSU")
+        self.assertEqual(tg.root_label(meta("MidoriSU", "midori01/KernelSU"))[1], "https://github.com/midori01/KernelSU")
 
     def test_a_channel_file_can_be_pointed_elsewhere_and_a_bad_link_is_ignored(self):
         d = Path(tempfile.mkdtemp())
@@ -225,7 +260,7 @@ class BuildAll(unittest.TestCase):
 
     def test_kernel_all_builds_every_variant_whatever_the_checkboxes_say(self):
         names = [e["name"] for e in self.matrix(BUILD_ALL="true")]
-        for fragment in ("Vanilla", "KSU+SUSFS", "BSU+SUSFS", "KSUN", "FINA", "SukiSU", "KowSU", "RKSU", "MamboSU"):
+        for fragment in ("Vanilla", "KSU+SUSFS", "BSU+SUSFS", "KSUN", "FINA", "SukiSU", "KowSU", "RKSU", "MamboSU", "MidoriSU"):
             self.assertTrue(any(fragment in n for n in names), fragment)
         self.assertGreater(len(names), 15)
 
@@ -233,6 +268,10 @@ class BuildAll(unittest.TestCase):
         names = [e["name"] for e in self.matrix(BUILD_KSU="true")]
         self.assertTrue(all("KSU" in n for n in names), names)
         self.assertLess(len(names), 5)
+
+    def test_midorisu_is_built_by_its_variable_and_never_by_default(self):
+        self.assertEqual([e["name"] for e in self.matrix(BUILD_MIDORI_SUSFS="true")], ["6.1-MidoriSU+SUSFS", "6.1-Compat+MidoriSU+SUSFS"])
+        self.assertFalse(any("Midori" in e["name"] for e in self.matrix(BUILD_KSU="true")))
 
     def test_the_workflow_offers_the_output_and_hands_the_build_job_a_plain_kernel_run(self):
         wf = (ROOT / ".github/workflows/build.yml").read_text()

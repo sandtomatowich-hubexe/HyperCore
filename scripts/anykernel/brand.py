@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Give the AnyKernel3 installer the HyperCore identity.
 
-  brand.py --dir DIR --banner FILE [--version-line TEXT] [--report FILE]
+  brand.py --dir DIR --banner FILE --brand NAME [--community LINE] [--version-line TEXT] [--report FILE]
 
 AnyKernel3 prints the files `banner` and `version` from the root of the installer before it starts. This writes the HyperCore
-banner as `banner` (and a version line as `version` when that file exists), and then looks for what is left of the template's
-previous project name (ahmed-alnassif, Ahmed Al-Nassif, GKID) in the files the installer shows: anykernel.sh, banner, version and
-META-INF. In anykernel.sh, a block of consecutive ui_print / echo lines that names it is removed whole (a banner is such a block);
-anything else is only reported. The report says what was done and what is left, so a leftover is visible, not silent.
+banner as `banner` (and a version line as `version` when that file exists). In anykernel.sh, the blocks of consecutive print lines
+(ui_print / echo) that name the template's previous project (ahmed-alnassif, Ahmed Al-Nassif, GKID) are rewritten line by line:
+the project's name becomes the brand (so "GKID Supported: $kernel_supported" keeps working as a status line); a line about the
+previous maintainer (a link, a handle) becomes the community line given by --community, or is dropped together with its lead-in
+line ("...if you need help:") when there is none. Then the files the installer shows (anykernel.sh, banner, version, META-INF) are
+searched again and every mention that is left is reported, so a leftover is visible, not silent.
 """
 import argparse
 import json
@@ -15,6 +17,7 @@ import re
 import sys
 from pathlib import Path
 
+SYMBOLS = re.compile("[\u2600-\u27BF\U0001F300-\U0001FAFF\uFE0F]+")  # emoji and dingbats
 FORBIDDEN = re.compile(r"ahmed[-_ ]?al[-_ ]?nassif|ahmed-alnassif|\bgkid\b|gkid[-_]", re.I)
 PRINT = re.compile(r"^\s*(ui_print|echo|print)\b")
 
@@ -34,15 +37,40 @@ def printed_blocks(lines):
     return runs
 
 
-def clean_script(path):
-    """Remove print blocks that name the old project. Returns (blocks removed, new text)."""
+def rewrite_block(lines, brand, community):
+    """Rewrite one block of print lines. Returns (new lines, number of lines changed or dropped)."""
+    out, changed = [], 0
+    for line in lines:
+        if re.search(r"ahmed|alnassif", line, re.I):
+            changed += 1
+            if community:
+                out.append(re.sub(r'"[^"]*"\s*;?\s*$', '"' + community + '"', line) if '"' in line else line)
+            else:
+                while out and out[-1].rstrip().rstrip('"\'').endswith(":"):  # the lead-in of a link that is gone
+                    out.pop()
+        elif FORBIDDEN.search(line):
+            changed += 1
+            # the old project's name becomes the brand; an emoji that decorated the old sentence goes with it
+            out.append(re.sub(r"\s*" + SYMBOLS.pattern, "", FORBIDDEN.sub(brand, line)))
+        else:
+            out.append(line)
+    return out, changed
+
+
+def clean_script(path, brand, community):
+    """Rewrite print blocks that name the old project. Returns (blocks rewritten, new text)."""
     lines = path.read_text(errors="replace").split("\n")
-    drop, removed = set(), 0
+    result, last, rewritten = [], 0, 0
     for start, end in printed_blocks(lines):
-        if any(FORBIDDEN.search(lines[k]) for k in range(start, end + 1)):
-            drop.update(range(start, end + 1))
-            removed += 1
-    return removed, "\n".join(l for k, l in enumerate(lines) if k not in drop)
+        block = lines[start:end + 1]
+        if not any(FORBIDDEN.search(l) for l in block):
+            continue
+        new, changed = rewrite_block(block, brand, community)
+        result += lines[last:start] + new
+        last = end + 1
+        rewritten += 1
+    result += lines[last:]
+    return rewritten, "\n".join(result)
 
 
 def leftovers(root, names):
@@ -65,11 +93,13 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", required=True)
     ap.add_argument("--banner", required=True)
+    ap.add_argument("--brand", required=True)
+    ap.add_argument("--community", default="")
     ap.add_argument("--version-line", default="")
     ap.add_argument("--report")
     a = ap.parse_args(argv[1:])
     root = Path(a.dir)
-    report = {"banner": "not_written", "version_file": "absent", "removed_print_blocks": 0, "leftover": []}
+    report = {"banner": "not_written", "version_file": "absent", "rewritten_print_blocks": 0, "leftover": []}
     root.mkdir(parents=True, exist_ok=True)
     (root / "banner").write_text(Path(a.banner).read_text())
     report["banner"] = "written"
@@ -78,14 +108,14 @@ def main(argv):
         report["version_file"] = "rewritten"
     script = root / "anykernel.sh"
     if script.is_file():
-        removed, text = clean_script(script)
-        if removed:
+        rewritten, text = clean_script(script, a.brand, a.community)
+        if rewritten:
             script.write_text(text)
-        report["removed_print_blocks"] = removed
+        report["rewritten_print_blocks"] = rewritten
     report["leftover"] = leftovers(root, ["anykernel.sh", "banner", "version", "META-INF/**/*"])
     if a.report:
         Path(a.report).write_text(json.dumps(report, indent=2) + "\n")
-    print(f"banner written, {report['removed_print_blocks']} print block(s) removed, {len(report['leftover'])} mention(s) left")
+    print(f"banner written, {report['rewritten_print_blocks']} print block(s) rewritten, {len(report['leftover'])} mention(s) left")
     return 0
 
 

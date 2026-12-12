@@ -23,12 +23,25 @@
   This replaces `-<brand><run>-<commit>` in the kernel release and the repository owner's login as the builder, and it ends the
   previous scope boundary of the timestamp work (LOCALVERSION, user, host, installer and banner), as requested.
 
+- **Installer, finished against the real template** (a v26.12.08-r53 SukiSU zip): its `banner` file was the old project's art and its
+  `anykernel.sh` printed "GKID Supported", "Thank you for using GKID" and the previous maintainer's Telegram link. The banner file is
+  replaced, the name becomes the brand (the status line keeps working), the maintainer's link becomes the community line
+  (`community_url`, shipped as `https://t.me/MqDeadline`; without one, this repository), and nothing of the old name is left in the installer. The real files are test fixtures.
+- **KMI generation**: variable, else the kernel source, else `kmi_generation_default` (11, the value of the requirement).
+- **Banner art fixed**: the art in the requirement text spelled `HYPERSE`, not `HYPERCORE`. It is now HYPERCORE in the figlet "small"
+  font (four rows, 48 columns); the rule under it and the tagline follow its width.
+- **Manager channels** recorded: KernelSU, KowSU, KernelSU-Next, BakaSU, SukiSU, RKSU. SukiSU's manager is SukiSU Nova (its repository
+  is read for the all-managers signatures, with SukiSU-Ultra's as a second source).
+- **MidoriSU** (`midori01/KernelSU`) added as a root, handled like RKSU and MamboSU (branch looked up, SUSFS applied when the tree
+  lacks it). No checkbox, because the form is at GitHub's limit of 25 inputs: it is built by `TODO=kernel-all` or by the variable
+  `BUILD_MIDORI_SUSFS`.
+
 ### Tests
 - New `tests/test_identity.py`, `tests/test_managers.py`; `tests/test_root_forks.py` rewritten around real branch discovery.
 
 ### Not done
-- The AnyKernel3 template could not be read here, so the installer step is written to the documented `banner` mechanism and
-  reports what it could not remove.
+- The driver version name of each fork (`KSU_VERSION_FULL`) is applied without having read every fork's `Kbuild`; SukiSU's image was
+  seen to carry its version string (`v3.0.0-<commit>@builtin`), the others are checked after the build.
 
 ## 2026-12-03
 

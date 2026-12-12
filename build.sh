@@ -83,6 +83,7 @@ case "$KSU" in
   "KOWSU") VARIANT="KowSU" ;;
   "RKSU") VARIANT="RKSU" ;;
   "MAMBO") VARIANT="MamboSU" ;;
+  "MIDORI") VARIANT="MidoriSU" ;;
   "BSU") VARIANT="BakaSU" ;;
   "KSUN") VARIANT="KernelSU-Next" ;;
   "FINA") VARIANT="FinaSU" ;;
@@ -224,7 +225,7 @@ if [ "$KSU" = "KOWSU" ]; then
   install_ksu "${KOWSU_REPO:-KOWX712/KernelSU}" "${KOWSU_REF:-master}"
 fi
 
-if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ]; then
+if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ] || [ "$KSU" = "MIDORI" ]; then
   resolve_root_fork "$KSU" || exit 1
   log "$ROOT_LABEL included from $ROOT_REPO@$ROOT_REF"
   install_ksu_direct "$ROOT_REPO" "$ROOT_REF"

@@ -21,13 +21,15 @@ from pathlib import Path
 CONFIG = Path(os.environ.get("BUILD_IDENTITY_CONFIG") or Path(__file__).resolve().parents[1] / "build-identity.json")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 FIELDS = {"{android}", "{kmi_generation}", "{brand}", "{tag}"}
+# "HYPERCORE" in the figlet "small" font, four rows, 48 columns wide
 ART = (
-    "  _  _  _   _ ____  _____ ____   ____  _____",
-    " | || || | | |  _ \\| ____|  _ \\ / ___|| ____|",
-    " | __ || |_| | |_) |  _| | |_) |\\___ \\|  _|",
-    " |_||_| \\___/|____/|_____|____/ |____/|_____|",
+    " _  _ __   __ ___  ___ ___   ___  ___  ___  ___",
+    "| || |\\ \\ / /| _ \\| __| _ \\ / __|/ _ \\| _ \\| __|",
+    "| __ | \\ V / |  _/| _||   /| (__| (_) |   /| _|",
+    "|_||_|  |_|  |_|  |___|_|_\\ \\___|\\___/|_|_\\|___|",
 )
-RULE = "-" * 44
+WIDTH = max(len(line) for line in ART)
+RULE = "-" * WIDTH
 
 
 class IdentityError(Exception):
@@ -73,6 +75,14 @@ def configured(cfg, env):
     if gen and not gen.isdigit():
         raise IdentityError(f"HYPERCORE_KMI_GENERATION must be a number, got {gen!r}")
     out["kmi_generation_override"] = gen
+    default = str(cfg.get("kmi_generation_default", "")).strip()
+    if default and not default.isdigit():
+        raise IdentityError(f"kmi_generation_default must be a number or empty, got {default!r}")
+    out["kmi_generation_default"] = default
+    url = (env.get("HYPERCORE_COMMUNITY_URL") or "").strip() or str(cfg.get("community_url", "")).strip()
+    if url and not re.match(r"^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$", url):
+        raise IdentityError(f"community_url must be an https link without quotes or spaces, got {url!r}")
+    out["community_url"] = url
     return out
 
 
@@ -94,7 +104,9 @@ def resolve(cfg, env, linux, kmi, kmi_generation="", device=""):
     m = re.match(r"^(android\d+)", kmi or "")
     if not m:
         raise IdentityError(f"the kernel's KMI name {kmi!r} does not start with androidNN")
-    generation = c["kmi_generation_override"] or (kmi_generation if str(kmi_generation).isdigit() else "")
+    # precedence: the variable, then what the kernel source says, then the file's default (the value the requirement states)
+    from_source = kmi_generation if str(kmi_generation).isdigit() else ""
+    generation = c["kmi_generation_override"] or from_source or c["kmi_generation_default"]
     suffix = fill(c["release_format"], android=m.group(1), kmi_generation=generation, brand=c["brand"])
     if not re.match(r"^[A-Za-z0-9._-]+$", suffix):
         raise IdentityError(f"the kernel release suffix {suffix!r} has characters a kernel release cannot hold")
@@ -102,10 +114,20 @@ def resolve(cfg, env, linux, kmi, kmi_generation="", device=""):
         "schema": 1, "brand": c["brand"], "tagline": c["tagline"], "build_user": c["build_user"], "build_host": c["build_host"],
         "device": (device or "").upper(), "linux_version": linux, "release_suffix": suffix,
         "kernel_release": f"{linux}-{suffix}", "kmi_generation": generation,
-        "kmi_generation_source": "variable HYPERCORE_KMI_GENERATION" if c["kmi_generation_override"] else ("kernel source" if generation else "not found"),
+        "kmi_generation_source": ("variable HYPERCORE_KMI_GENERATION" if c["kmi_generation_override"] else
+                                  "kernel source" if from_source else "build-identity.json" if generation else "not found"),
+        "community_line": community_line(c["community_url"], env.get("GITHUB_REPOSITORY", "")),
         "driver_name_format": c["driver_name_format"],
         "verification": {"release": "not_verified", "driver_name": "not_verified"},
     }
+
+
+def community_line(url, repository):
+    """The line that replaces the previous maintainer's link in the installer: the configured community link, else this
+    repository, else nothing."""
+    if url:
+        return f"Telegram: {url}" if "t.me/" in url else f"Community: {url}"
+    return f"GitHub: https://github.com/{repository}" if re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", repository or "") else ""
 
 
 def driver_name(rec, tag):
@@ -113,7 +135,7 @@ def driver_name(rec, tag):
 
 
 def banner(rec, timestamp, build_number="1"):
-    lines = list(ART) + ["", f"          {rec['tagline']}", "", RULE,
+    lines = list(ART) + ["", " " * ((WIDTH - len(rec["tagline"])) // 2) + rec["tagline"], "", RULE,
                          f"  Kernel  : {rec['kernel_release']}",
                          f"  Device  : {rec['device'] or 'UNKNOWN'}",
                          f"  Builder : {rec['build_user']} @ {rec['build_host']}",
@@ -174,7 +196,7 @@ def main(argv):
         if a.cmd == "resolve":
             rec = resolve(load(), os.environ, a.linux, a.kmi, a.kmi_generation, a.device)
             Path(a.out).write_text(json.dumps(rec, indent=2) + "\n")
-            for k in ("brand", "build_user", "build_host", "device", "release_suffix", "kernel_release", "kmi_generation_source"):
+            for k in ("brand", "build_user", "build_host", "device", "release_suffix", "kernel_release", "kmi_generation_source", "community_line"):
                 print(f"IDENT_{k.upper()}={shlex.quote(rec[k])}")
             return 0
         rec = json.loads(Path(a.record).read_text())
