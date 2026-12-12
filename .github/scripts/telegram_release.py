@@ -168,7 +168,24 @@ def lto_label(raw):
     return {"thinLTO": "ThinLTO", "fullLTO": "FullLTO", "noneLTO": "NoLTO"}.get(raw, raw or "Unknown")
 
 
+def manager_channel(name):
+    """The Telegram channel of a root manager from managers.json, or "" when none is recorded for it."""
+    path = os.environ.get("MANAGERS_JSON") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "managers.json")
+    try:
+        with open(path) as f:
+            managers = json.load(f).get("managers", {})
+    except (OSError, ValueError):
+        return ""
+    for m in managers.values():
+        if m.get("name", "").lower() == (name or "").lower():
+            link = (m.get("telegram") or "").strip()
+            return link if link.startswith("https://t.me/") else ""
+    return ""
+
+
 def root_label(meta):
+    """Button text and link of the root solution. The link is the manager's Telegram channel when managers.json has one,
+    otherwise its GitHub repository."""
     r = meta.get("root") or {}
     if not r.get("name"):
         return None, None
@@ -177,7 +194,8 @@ def root_label(meta):
     label = r["name"] + (f" {ver}" if ver else "") + (f" ({cnt})" if cnt else "")
     if meta.get("susfs"):
         label += f" \u00b7 SuSFS {meta['susfs']}"
-    return label, f"https://github.com/{r['repo']}" if r.get("repo") else None
+    url = manager_channel(r["name"]) or (f"https://github.com/{r['repo']}" if r.get("repo") else None)
+    return label, url
 
 
 def source_urls(repo, branch):
@@ -273,7 +291,10 @@ GROUP_KEYS = ("linux", "source_repo", "source_branch", "commit", "source_overrid
 
 
 def group_key(meta):
-    return json.dumps({k: meta.get(k) for k in GROUP_KEYS}, sort_keys=True, default=str)
+    key = {k: meta.get(k) for k in GROUP_KEYS}
+    # A patch of one root solution (the KernelSU extras) that was skipped does not make the kernel a different kernel; BBRv3 does
+    key["skipped_optional"] = sorted({x for x in meta.get("skipped_optional") or [] if "bbrv3" in x})
+    return json.dumps(key, sort_keys=True, default=str)
 
 
 def group_items(items):
@@ -297,7 +318,9 @@ def build_group_blocks(items):
     zip its root solution button followed by the file. A single zip keeps the layout of build_blocks."""
     if len(items) == 1:
         return build_blocks(items[0][1], items[0][0], "kernelzip")
-    base = build_blocks(items[0][1], items[0][0], attach_name(0))
+    shared = dict(items[0][1])
+    shared["skipped_optional"] = sorted({x for _, m in items for x in m.get("skipped_optional") or []})  # the row shows every skip
+    base = build_blocks(shared, items[0][0], attach_name(0))
     blocks = [b for b in base if b["type"] == "table"]
     links = [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
     blocks += links

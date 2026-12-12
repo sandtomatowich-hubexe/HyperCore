@@ -49,6 +49,14 @@ class InputCompatibility(unittest.TestCase):
         self.assertEqual(current["KERNEL_SOURCE"]["default"], "")
         self.assertIs(current["ALLOW_UNVERIFIED"]["default"], False)
 
+    def test_no_label_or_option_uses_an_emoji(self):
+        import re
+        emoji = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]")
+        for key, spec in form(load()).items():
+            self.assertIsNone(emoji.search(spec.get("description", "")), key)
+            for option in spec.get("options", []):
+                self.assertIsNone(emoji.search(str(option)), key)
+
     def test_the_toolchain_input_defaults_to_todays_compiler(self):
         spec = form(load())["TOOLCHAIN"]
         self.assertEqual((spec["type"], spec["default"]), ("choice", "neutron"))
@@ -71,7 +79,7 @@ class InputCompatibility(unittest.TestCase):
     def test_labels_are_short_and_grouped(self):
         for key, spec in form(load()).items():
             self.assertLessEqual(len(spec["description"]), 55, key)
-            self.assertRegex(spec["description"], r"^(🚀 Run|🧩 Kernel|🔐 Root|✨ Feature) · ", key)
+            self.assertRegex(spec["description"], r"^(Run|Kernel|Root|Feature) · ", key)
 
 
 class GraphValidator(unittest.TestCase):
@@ -224,7 +232,7 @@ class VersionFieldLabel(unittest.TestCase):
         self.assertIn("commit", label)
 
     def test_the_label_is_exactly_the_reviewed_text_and_fits_the_limit(self):
-        self.assertEqual(self.label(), "🧩 Kernel · Version, commit, latest-lts or latest-stable")
+        self.assertEqual(self.label(), "Kernel · Version, commit, latest-lts or latest-stable")
         self.assertLessEqual(len(self.label()), 55)
 
     def test_the_readme_describes_the_same_two_selectors(self):

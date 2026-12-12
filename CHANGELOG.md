@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-12-08
+
+### Fixed
+- **RKSU and MamboSU failed in run 128610776652.** My defaults were wrong: `rsuntk/KernelSU` has no `susfs-rksu-master` branch (only
+  `master`), and MamboSU's own setup script cloned another repository and, when the branch was not there, quietly fell back to the
+  default branch, after which the SUSFS patch could not apply. Both forks are now cloned directly at a branch that was looked up
+  in the repository (`susfs-rksu-master` if it exists, else `master`, else `main`), their `setup.sh` is no longer used, a branch
+  that does not exist is an error that lists the real ones, and a tree that already carries SUSFS is not patched again.
+- Telegram messages of SukiSU, KowSU, RKSU and MamboSU had no root button, because their metadata had no root name.
+
+### Changed
+- **Telegram**: the root button opens the manager's Telegram channel when `managers.json` records one (RKSU's is recorded; the
+  others fall back to GitHub until a channel is added). Kernels that differ only in what their root solution skipped are posted
+  as one message.
+- **`TODO=kernel-all`** builds every variant of the line in one run, so that all of them are posted together.
+- **Workflow labels have no emojis.**
+- **All managers (`MM`)** reads the signing certificate of every manager in `managers.json` from its release and adds it to the
+  kernel's list (the previous fixed list stays as the base); failures are reported per manager.
+- **Kernel identity** (`build-identity.json`): kernel release `6.1.193-android14-11-HyperCore`, builder `Sep @ MqDeadline`, the
+  root manager's driver version name, and the installer banner, as specified. The kernel release is verified in the built image.
+  This replaces `-<brand><run>-<commit>` in the kernel release and the repository owner's login as the builder, and it ends the
+  previous scope boundary of the timestamp work (LOCALVERSION, user, host, installer and banner), as requested.
+
+### Tests
+- New `tests/test_identity.py`, `tests/test_managers.py`; `tests/test_root_forks.py` rewritten around real branch discovery.
+
+### Not done
+- The AnyKernel3 template could not be read here, so the installer step is written to the documented `banner` mechanism and
+  reports what it could not remove.
+
 ## 2026-12-03
 
 ### Fixed
@@ -46,7 +76,7 @@
   `susfs-rksu-master` when SUSFS is part of the build (`RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` stay as optional
   overrides). A tree that already carries SUSFS is no longer patched a second time. A branch that does not exist is reported
   together with the branches that do.
-- **Cleaner Run workflow form.** Same 25 keys and defaults; labels are grouped (🚀 Run, 🧩 Kernel, 🔐 Root, ✨ Feature), shorter, and
+- **Cleaner Run workflow form.** Same 25 keys and defaults; labels are grouped (Run, Kernel, Root, Feature), shorter, and
   free of notes that no longer apply. The old group tags and the pinned label text in `tests/test_workflow.py` were updated on purpose.
 - **`TOOLCHAIN` input** (`toolchains.json`, `py/toolchain.py`): `neutron` (default, unchanged behaviour) or `aosp`. AOSP clang is
   pinned to an immutable AOSP tag and is only listed for 6.1 (`clang-r487747c`, 17.0.2); other lines are refused in the first job.

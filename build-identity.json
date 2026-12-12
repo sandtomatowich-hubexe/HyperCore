@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "_about": "How a HyperCore kernel names itself: the kernel release in uname -r (LOCALVERSION), the builder shown by uname -v (KBUILD_BUILD_USER and KBUILD_BUILD_HOST), the name the root manager shows as 'Kernel driver version' (KSU_VERSION_FULL, for KernelSU forks that define it), and the banner printed by the installer. The repository variables HYPERCORE_BRAND, HYPERCORE_BUILD_USER, HYPERCORE_BUILD_HOST and HYPERCORE_KMI_GENERATION override the matching fields. release_format fills {android} (android14), {kmi_generation} (11, read from the kernel source) and {brand}; when the generation cannot be read and HYPERCORE_KMI_GENERATION is not set, its part is left out instead of guessed. driver_name_format fills {tag} (the root fork's last tag) and {brand}.",
+  "brand": "HyperCore",
+  "tagline": "Android Kernel Engineering",
+  "build_user": "Sep",
+  "build_host": "MqDeadline",
+  "release_format": "{android}-{kmi_generation}-{brand}",
+  "driver_name_format": "{tag}-{brand}"
+}

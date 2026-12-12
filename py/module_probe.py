@@ -386,19 +386,26 @@ def check_release(src: Path, config: Dict[str, str], have_config: bool, info: Di
         report.add("Release string", "Proposed release string", UNDETERMINED, UNKNOWN, "the Linux version was not found, so no release string was composed")
         return result
     sha7 = args.sha7 or info["commit"][:7]
-    if not args.kernel_name and not args.brand:
+    if not args.kernel_name and not args.brand and not args.release_suffix:
         return result
     brand = args.brand or "HyperCore"
     run_num = args.run_num or ""
-    current = compose_release(version, args.kernel_name, run_num, sha7) if args.kernel_name else ""
+    # build.sh sets CONFIG_LOCALVERSION from the kernel identity (build-identity.json); --release-suffix is that suffix. Without
+    # it the older formula (KERNEL_NAME, run number, commit) is used, as before.
+    if args.release_suffix:
+        current = f"{version}-{args.release_suffix}"
+        today_formula = "build.sh: CONFIG_LOCALVERSION=-${IDENT_RELEASE_SUFFIX} (build-identity.json)"
+    else:
+        current = compose_release(version, args.kernel_name, run_num, sha7) if args.kernel_name else ""
+        today_formula = "build.sh: CONFIG_LOCALVERSION=-${KERNEL_NAME}${RUN_NUM}-${sha7}"
     proposed = compose_release(version, brand, run_num, sha7)
     result["current"], result["proposed"] = current, proposed
 
     if current:
         report.add("Release string", "Release string this build forms today", COMPUTED, INFO,
-                   f"{current} ({len(current)} characters)", ["build.sh: CONFIG_LOCALVERSION=-${KERNEL_NAME}${RUN_NUM}-${sha7}"])
+                   f"{current} ({len(current)} characters)", [today_formula])
         if have_config and config.get("LOCALVERSION") not in (None, "absent"):
-            expected = f"-{args.kernel_name}{run_num}-{sha7}"
+            expected = f"-{args.release_suffix}" if args.release_suffix else f"-{args.kernel_name}{run_num}-{sha7}"
             same = config.get("LOCALVERSION") == expected
             report.add("Release string", "Computed string matches .config", VERIFIED, OK if same else INFO,
                        f".config has {config.get('LOCALVERSION')!r}, the computed suffix is {expected!r}" + ("" if same else " (they differ)"),
@@ -617,6 +624,7 @@ def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(prog="module_probe.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--src", help="the cloned kernel source tree (read only)")
     parser.add_argument("--config", help="the generated .config (read only)")
+    parser.add_argument("--release-suffix", default="", help="the CONFIG_LOCALVERSION suffix build.sh sets from build-identity.json, without the leading dash")
     parser.add_argument("--kernel-name", default="", help="KERNEL_NAME of this build, to compute the release it forms today")
     parser.add_argument("--run-num", default="", help="RUN_NUM exactly as build.sh has it, which includes the dash, for example -r12")
     parser.add_argument("--sha7", default="", help="the short commit hash build.sh puts in the release")

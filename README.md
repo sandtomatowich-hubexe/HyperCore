@@ -40,14 +40,16 @@ Pick the options, run one workflow, get flashable zips, checksums, and GitHub Re
 10. [Exact kernel version](#exact-kernel-version)
 11. [Toolchain](#toolchain)
 12. [Build timestamp](#build-timestamp)
-13. [Optional patches](#optional-patches)
-14. [Telegram releases](#telegram-releases)
-15. [Troubleshooting](#troubleshooting)
-16. [Repository layout](#repository-layout)
-17. [FAQ](#faq)
-18. [Credits](#credits)
-19. [Star history](#star-history)
-20. [Disclaimer](#disclaimer)
+13. [Kernel identity](#kernel-identity)
+14. [All managers](#all-managers)
+15. [Optional patches](#optional-patches)
+16. [Telegram releases](#telegram-releases)
+17. [Troubleshooting](#troubleshooting)
+18. [Repository layout](#repository-layout)
+19. [FAQ](#faq)
+20. [Credits](#credits)
+21. [Star history](#star-history)
+22. [Disclaimer](#disclaimer)
 
 ## Overview
 
@@ -195,7 +197,9 @@ works.
    | `KSU_REF` | Pins tiann/KernelSU, used by the KernelSU variants, to a commit, tag or branch. Prefer a full 40-character commit SHA: a tag or branch can move, a SHA cannot, so the build stays reproducible. Its purpose is to keep KernelSU on a revision the project's own KernelSU patches in `patches/` were written for. The build stops if the value does not exist in the repository |
    | `BSU_REF`, `KSUN_REF`, `KSUN_REPO`, `FINA_REF` | Pin another root fork to a branch, tag or repository |
    | `BBRV3_BACKPORT_URL` | Patch repository searched for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply. Default `https://github.com/WildKernels/kernel_patches`; `none` turns the search off. See [Optional patches](#optional-patches) |
-   | `RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` | Optional. Override the repository or branch of RKSU (default `rsuntk/KernelSU`) and MamboSU (default `hzzmonetvn/MamboSU`); the default branch is `susfs-rksu-master` for both. Empty means the default |
+   | `RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` | Optional. Override the repository or branch of RKSU (default `rsuntk/KernelSU`) and MamboSU (default `hzzmonetvn/MamboSU`). Without `_REF` the branch is looked up in the repository; a `_REF` that does not exist stops the build and lists the branches that do. Empty means the default |
+   | `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST`, `HYPERCORE_KMI_GENERATION` | Override the matching field of `build-identity.json`. See [Kernel identity](#kernel-identity) |
+   | `MM_RELEASE_SIGNATURES` | `false` keeps the fixed manager list of the multiple-managers patch and does not read the managers' releases. See [All managers](#all-managers) |
    | `HYPERCORE_TIMESTAMP_POLICY`, `HYPERCORE_TIMESTAMP` | Kernel build timestamp policy and, for the `reproducible` policy, its fixed time. See [Build timestamp](#build-timestamp) |
    | `SUSFS_COMMIT` | Pin susfs4ksu to one commit for every variant (default: the branch tip) |
    | `ALLOW_SKIPPED_PATCHES` | `true` lets an exact-version build continue when a required patch does not apply. It has no effect on optional patches, see [Optional patches](#optional-patches) |
@@ -210,11 +214,11 @@ Start with one variant when testing changes, then enable the rest. A failure in 
 
 ## Workflow options
 
-The Run workflow form lists the options in four groups. GitHub has no sections, so every label starts with its group: 🚀 Run, 🧩 Kernel, 🔐 Root and ✨ Feature. The form uses all 25 inputs GitHub allows, and the keys never change, so `gh workflow run -f KEY=value` calls keep working.
+The Run workflow form lists the options in four groups. GitHub has no sections, so every label starts with its group: Run, Kernel, Root and Feature. The form uses all 25 inputs GitHub allows, and the keys never change, so `gh workflow run -f KEY=value` calls keep working.
 
 | Group | Input | Default | What it does |
 |---|---|---|---|
-| Run | `TODO` | `kernel` | `defconfig` exports the generated defconfig instead of building a kernel |
+| Run | `TODO` | `kernel` | `kernel` builds the ticked variants; `kernel-all` builds **every** variant of the chosen line (same patches, whatever the checkboxes say), so that all of them come out of one run and are posted together in one Telegram message; `defconfig` exports the generated defconfig instead of building a kernel |
 | Run | `TEST` | `no` | `yes` skips the compile and produces placeholder zips, to test the pipeline |
 | Run | `CLEAN_LTO_CACHE` | on | Clears the ThinLTO cache to avoid a known `.config` bug |
 | Kernel | `KERNEL_VERSION` | `6.1` | Kernel line: `6.1`, `5.10`, `5.15`, `6.6`, `6.12` or `All` |
@@ -230,9 +234,9 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 | Root | `BUILD_SKSU_SUSFS` | off | SukiSU (`builtin` branch) with SUSFS |
 | Root | `BUILD_FINA_SUSFS` | off | FinaSU with SUSFS |
 | Root | `BUILD_KOWSU` | off | KowSU. Its integration does not support SUSFS, so it is a standalone variant |
-| Root | `BUILD_RKSU_SUSFS` | off | RKSU (`rsuntk/KernelSU`) with SUSFS, from its `susfs-rksu-master` branch. The `RKSU_REPO` and `RKSU_REF` variables are optional overrides |
-| Root | `BUILD_MAMBO_SUSFS` | off | MamboSU (`hzzmonetvn/MamboSU`) with SUSFS, from its `susfs-rksu-master` branch. The `MAMBOSU_REPO` and `MAMBOSU_REF` variables are optional overrides |
-| Root | `MM` | on | Try the multi-manager signature patch on BakaSU and KernelSU-Next |
+| Root | `BUILD_RKSU_SUSFS` | off | RKSU (`rsuntk/KernelSU`) with SUSFS. The branch is looked up in the repository (`susfs-rksu-master` if it has one, else `master`); SUSFS is applied when the tree does not carry it. The `RKSU_REPO` and `RKSU_REF` variables are optional overrides |
+| Root | `BUILD_MAMBO_SUSFS` | off | MamboSU (`hzzmonetvn/MamboSU`) with SUSFS, branch looked up the same way. The `MAMBOSU_REPO` and `MAMBOSU_REF` variables are optional overrides |
+| Root | `MM` | on | All managers: the kernel also accepts the manager apps of the other KernelSU forks (see [All managers](#all-managers)) |
 | Feature | `DROIDSPACES` | on | DroidSpaces container support. When off, the NoDS variants are not built, because they would be identical |
 | Feature | `NH` | on | NetHunter support |
 | Feature | `NM` | off | NoMount |
@@ -382,7 +386,36 @@ The build metadata (`build_timestamp`) keeps the configured policy and where it 
 and the effective value, the format and zone, and the source revision. After the compile, the kernel image is read and the
 effective value is compared with the version line the kernel reports: `verified`, `mismatch` (the build stops) or
 `unavailable` (nothing to inspect). So the record tells configured metadata apart from what the kernel actually contains.
-This does not touch `LOCALVERSION`, `KBUILD_BUILD_USER`, `KBUILD_BUILD_HOST`, the installer or its banner.
+The release, the builder and the installer banner are set by the [kernel identity](#kernel-identity).
+
+## Kernel identity
+
+A HyperCore kernel names itself in four places, from one file, [`build-identity.json`](build-identity.json):
+
+| Where | Value (for the default file) |
+|---|---|
+| Kernel release (`uname -r`, "Kernel Version" in the manager) | `6.1.193-android14-11-HyperCore`: Linux version, the Android release, the KMI generation read from the kernel source (`KMI_GENERATION=` in its `build.config` files) and the brand. If the generation cannot be read and `HYPERCORE_KMI_GENERATION` is not set, that part is left out, not guessed |
+| Builder (`uname -v`) | `Sep @ MqDeadline` (`KBUILD_BUILD_USER` and `KBUILD_BUILD_HOST`), followed by the build timestamp |
+| Root manager "Kernel driver version" | `<tag>-HyperCore`, written into `KSU_VERSION_FULL` of the KernelSU fork's `kernel/Kbuild` for every fork that defines it on one line (BakaSU does). A fork that does not is left alone and the metadata says so |
+| Installer banner | the HyperCore banner (art, `Android Kernel Engineering`, kernel release, device, builder, `#1 <timestamp>`), written as the `banner` file AnyKernel3 prints |
+
+The repository variables `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST` and `HYPERCORE_KMI_GENERATION`
+override the file; invalid values are refused in the first job. After the compile the kernel image is read: a release that does
+not match stops the build, and the driver name is reported as `verified`, `not_found` or `not_applied` in the metadata.
+
+The installer template (`ANYKERNEL_REPO`) is another project's. The build writes the banner over its `banner` file, removes a
+block of `ui_print` lines in `anykernel.sh` that names the template's previous project, and lists every mention that is left in
+the job summary and in the metadata (`installer`), so a leftover is visible rather than silent.
+
+## All managers
+
+With `MM` on, the kernel accepts the manager app of the other KernelSU forks as well as its own. The fixed list of the
+multiple-managers patch is extended at build time: for every manager in [`managers.json`](managers.json) that publishes an APK,
+the newest release is downloaded, its signing certificate is read and added to the kernel's list. Nothing is taken from memory:
+the certificate is whatever the manager's own release is signed with. A manager whose release cannot be fetched or read is
+skipped and reported (job summary and the `managers` field of the metadata), never guessed. `MM_RELEASE_SIGNATURES=false` keeps
+the fixed list only. `managers.json` also holds each manager's Telegram channel (`telegram`); the root button of a release opens
+that channel, and the manager's GitHub repository when none is recorded.
 
 ## Optional patches
 
@@ -495,6 +528,8 @@ failing step in the job page shows a one-line error.
 | `sources.json`, `SOURCES.md` | The kernel source registry and its documentation |
 | `toolchains.json`, `py/toolchain.py` | The compilers the `TOOLCHAIN` input can select, and their validator |
 | `build-timestamp.json`, `py/build_timestamp.py` | The kernel build timestamp policy, its resolver and the check of the built kernel |
+| `build-identity.json`, `py/identity.py`, `scripts/anykernel/brand.py` | The kernel's release, builder, driver name and installer banner |
+| `managers.json`, `scripts/managers/collect_signatures.py` | The root managers: Telegram channels and the all-managers signatures |
 | `patch-compat.json`, `PATCH_ORIGINS.md`, `.github/scripts/patch_compat.py` | Where each patch comes from and which kernels it is known for |
 | `PROBE.md`, `py/module_probe.py` | The read-only compatibility probe: how a release string interacts with module loading |
 | `MANAGED_SOURCES.md` | Requirements for moving to a HyperCore-managed source (documentation only, nothing created) |

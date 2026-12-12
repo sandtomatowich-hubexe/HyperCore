@@ -227,7 +227,7 @@ fi
 if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ]; then
   resolve_root_fork "$KSU" || exit 1
   log "$ROOT_LABEL included from $ROOT_REPO@$ROOT_REF"
-  install_ksu "$ROOT_REPO" "$ROOT_REF"
+  install_ksu_direct "$ROOT_REPO" "$ROOT_REF"
   if susfs_included; then
     clone_susfs
     ROOT_TREE="$(ksu_root_dir)"
@@ -334,16 +334,22 @@ report_skipped_patches
 
 source "$WORKDIR/configs/gki_defconfig.sh"
 
+resolve_identity
+
 if [ "${TODO:-kernel}" = "kernel" ]; then
   LATEST_COMMIT_HASH=$(git rev-parse --short HEAD)
   SUFFIX="${RUN_NUM}-${LATEST_COMMIT_HASH}"
-  config --set-str CONFIG_LOCALVERSION "-${KERNEL_NAME}${SUFFIX}"
+  config --set-str CONFIG_LOCALVERSION "-${IDENT_RELEASE_SUFFIX}"
   config --disable CONFIG_LOCALVERSION_AUTO
   sed -i 's/echo "+"/# echo "+"/g' scripts/setlocalversion
 fi
 
+# The builder shown by uname -v comes from the identity (build-identity.json), not from the repository owner's login
+USER="$IDENT_BUILD_USER"
+HOST="$IDENT_BUILD_HOST"
 export KBUILD_BUILD_USER="$USER"
 export KBUILD_BUILD_HOST="$HOST"
+brand_ksu_driver
 resolve_build_timestamp
 export KCFLAGS="-w"
 
@@ -526,6 +532,7 @@ echo "::group::[*] Building kernel"
 make ${MAKE_ARGS[@]} CC="ccache clang" CXX="ccache clang++"
 echo "::endgroup::"
 verify_build_timestamp
+verify_identity
 set +eo pipefail
 
 cd $WORKDIR
@@ -535,9 +542,11 @@ git clone -q --depth=1 $ANYKERNEL_REPO anykernel
 
 AK3_ZIP_NAME=${AK3_ZIP_NAME//REL/$RELEASE}
 sed -i \
-  -e "s/kernel.string=.*/kernel.string=${KERNEL_NAME} ${RELEASE} ${LINUX_VERSION} ${VARIANT} (${USER})/g" \
+  -e "s/kernel.string=.*/kernel.string=${IDENT_BRAND} ${RELEASE} ${LINUX_VERSION} ${VARIANT} (${USER})/g" \
   -e "s/supported_kernel=\".*\"/supported_kernel=\"${KERNEL_VERSION}\"/g" \
   $WORKDIR/anykernel/anykernel.sh
+
+brand_anykernel
 
 cd anykernel
 log "Zipping anykernel"

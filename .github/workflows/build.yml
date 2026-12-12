@@ -11,15 +11,16 @@ on:
     inputs:
       # ---- Run ----
       TODO:
-        description: "🚀 Run · Output: kernel zips or defconfig only"
+        description: "Run · Output: kernel, every variant, or defconfig"
         default: "kernel"
         type: choice
         options:
           - "kernel"
+          - "kernel-all"
           - "defconfig"
 
       TEST:
-        description: "🚀 Run · Dry run: placeholder zips, no compile"
+        description: "Run · Dry run: placeholder zips, no compile"
         default: "no"
         type: choice
         options:
@@ -27,13 +28,13 @@ on:
           - "yes"
 
       CLEAN_LTO_CACHE:
-        description: "🚀 Run · Clean the ThinLTO cache"
+        description: "Run · Clean the ThinLTO cache"
         type: boolean
         default: true
 
       # ---- Kernel ----
       KERNEL_VERSION:
-        description: "🧩 Kernel · GKI line"
+        description: "Kernel · GKI line"
         default: "6.1"
         type: choice
         options:
@@ -45,22 +46,22 @@ on:
           - "All"
 
       KERNEL_SOURCE:
-        description: "🧩 Kernel · Source id (empty = default)"
+        description: "Kernel · Source id (empty = default)"
         default: ""
         type: string
 
       KERNEL_EXACT_VERSION:
-        description: "🧩 Kernel · Version, commit, latest-lts or latest-stable"
+        description: "Kernel · Version, commit, latest-lts or latest-stable"
         default: ""
         type: string
 
       ALLOW_UNVERIFIED:
-        description: "🧩 Kernel · Allow a source not verified for the device"
+        description: "Kernel · Allow a source not verified for the device"
         type: boolean
         default: false
 
       LTO:
-        description: "🧩 Kernel · LTO mode"
+        description: "Kernel · LTO mode"
         default: "fullLTO"
         type: choice
         options:
@@ -69,7 +70,7 @@ on:
           - "noneLTO"
 
       TOOLCHAIN:
-        description: "🧩 Kernel · Toolchain"
+        description: "Kernel · Toolchain"
         default: "neutron"
         type: choice
         options:
@@ -78,83 +79,83 @@ on:
 
       # ---- Root ----
       BUILD_VANILLA:
-        description: "🔐 Root · Vanilla (no root)"
+        description: "Root · Vanilla (no root)"
         type: boolean
         default: true
 
       BUILD_KSU:
-        description: "🔐 Root · KernelSU"
+        description: "Root · KernelSU"
         type: boolean
         default: true
 
       BUILD_KSU_SUSFS:
-        description: "🔐 Root · KernelSU + BakaSU + SUSFS"
+        description: "Root · KernelSU + BakaSU + SUSFS"
         type: boolean
         default: true
 
       BUILD_KSUN_SUSFS:
-        description: "🔐 Root · KernelSU-Next + SUSFS"
+        description: "Root · KernelSU-Next + SUSFS"
         type: boolean
         default: false
 
       BUILD_SKSU_SUSFS:
-        description: "🔐 Root · SukiSU + SUSFS"
+        description: "Root · SukiSU + SUSFS"
         type: boolean
         default: false
 
       BUILD_FINA_SUSFS:
-        description: "🔐 Root · FinaSU + SUSFS"
+        description: "Root · FinaSU + SUSFS"
         type: boolean
         default: false
 
       BUILD_KOWSU:
-        description: "🔐 Root · KowSU (no SUSFS)"
+        description: "Root · KowSU (no SUSFS)"
         type: boolean
         default: false
 
       BUILD_RKSU_SUSFS:
-        description: "🔐 Root · RKSU + SUSFS"
+        description: "Root · RKSU + SUSFS"
         type: boolean
         default: false
 
       BUILD_MAMBO_SUSFS:
-        description: "🔐 Root · MamboSU + SUSFS"
+        description: "Root · MamboSU + SUSFS"
         type: boolean
         default: false
 
       MM:
-        description: "🔐 Root · Multi-manager signatures"
+        description: "Root · Multi-manager signatures"
         type: boolean
         default: true
 
       # ---- Features ----
       DROIDSPACES:
-        description: "✨ Feature · DroidSpaces"
+        description: "Feature · DroidSpaces"
         type: boolean
         default: true
 
       NH:
-        description: "✨ Feature · NetHunter"
+        description: "Feature · NetHunter"
         type: boolean
         default: true
 
       NM:
-        description: "✨ Feature · NoMount"
+        description: "Feature · NoMount"
         type: boolean
         default: false
 
       REKERNEL:
-        description: "✨ Feature · Re:Kernel"
+        description: "Feature · Re:Kernel"
         type: boolean
         default: false
 
       ZSTD:
-        description: "✨ Feature · zram LZ4 + ZSTD"
+        description: "Feature · zram LZ4 + ZSTD"
         type: boolean
         default: false
 
       LZ4KD:
-        description: "✨ Feature · zram LZ4KD (LZ4 upgrade + NEON)"
+        description: "Feature · zram LZ4KD (LZ4 upgrade + NEON)"
         type: boolean
         default: false
 
@@ -229,11 +230,16 @@ jobs:
           TOOLCHAIN: ${{ github.event.inputs.TOOLCHAIN }}
           HYPERCORE_TIMESTAMP_POLICY: ${{ vars.HYPERCORE_TIMESTAMP_POLICY }}
           HYPERCORE_TIMESTAMP: ${{ vars.HYPERCORE_TIMESTAMP }}
+          HYPERCORE_BRAND: ${{ vars.HYPERCORE_BRAND }}
+          HYPERCORE_BUILD_USER: ${{ vars.HYPERCORE_BUILD_USER }}
+          HYPERCORE_BUILD_HOST: ${{ vars.HYPERCORE_BUILD_HOST }}
+          HYPERCORE_KMI_GENERATION: ${{ vars.HYPERCORE_KMI_GENERATION }}
         run: |
           # Fail here, once, instead of in every build job after the kernel has been cloned
           set -euo pipefail
           python3 py/sources.py validate
           python3 py/build_timestamp.py validate
+          python3 py/identity.py validate
           python3 py/kernelver.py "$KERNEL_VERSION" "$KERNEL_EXACT_VERSION" --gha
           # Which kernel lines may be built for this device, and with which source. Blocks unsupported sources and
           # explicit unverified ones before any build job starts.
@@ -288,6 +294,8 @@ jobs:
           BUILD_KOWSU: ${{ github.event.inputs.BUILD_KOWSU }}
           BUILD_RKSU_SUSFS: ${{ github.event.inputs.BUILD_RKSU_SUSFS }}
           BUILD_MAMBO_SUSFS: ${{ github.event.inputs.BUILD_MAMBO_SUSFS }}
+          # TODO=kernel-all builds every variant, whatever the variant checkboxes say
+          BUILD_ALL: ${{ github.event.inputs.TODO == 'kernel-all' }}
         run: |
           python3 py/generate-matrix.py >> "$GITHUB_OUTPUT"
 
@@ -338,7 +346,7 @@ jobs:
           KSU_SUSFS: ${{ matrix.KSU_SUSFS }}
           C_LTO: ${{ matrix.C_LTO }}
           No_DS: ${{ matrix.No_DS }}
-          TODO: ${{ inputs.TODO }}
+          TODO: ${{ inputs.TODO == 'defconfig' && 'defconfig' || 'kernel' }}
           TEST: ${{ inputs.TEST }}
           LTO: ${{ inputs.LTO }}
           TOOLCHAIN: ${{ inputs.TOOLCHAIN }}
@@ -353,6 +361,11 @@ jobs:
           BBRV3_BACKPORT_URL: ${{ vars.BBRV3_BACKPORT_URL || 'https://github.com/WildKernels/kernel_patches' }}
           HYPERCORE_TIMESTAMP_POLICY: ${{ vars.HYPERCORE_TIMESTAMP_POLICY }}
           HYPERCORE_TIMESTAMP: ${{ vars.HYPERCORE_TIMESTAMP }}
+          HYPERCORE_BRAND: ${{ vars.HYPERCORE_BRAND }}
+          HYPERCORE_BUILD_USER: ${{ vars.HYPERCORE_BUILD_USER }}
+          HYPERCORE_BUILD_HOST: ${{ vars.HYPERCORE_BUILD_HOST }}
+          HYPERCORE_KMI_GENERATION: ${{ vars.HYPERCORE_KMI_GENERATION }}
+          MM_RELEASE_SIGNATURES: ${{ vars.MM_RELEASE_SIGNATURES }}
           SUSFS_COMMIT: ${{ vars.SUSFS_COMMIT }}
           BSU_ALLOW_SUSFS_MISMATCH: ${{ vars.BSU_ALLOW_SUSFS_MISMATCH }}
           KSUN_REF: ${{ vars.KSUN_REF }}

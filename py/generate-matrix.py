@@ -105,8 +105,11 @@ def resolve_kernel_versions() -> List[str]:
 def generate_matrix() -> Dict[str, List[Dict[str, Any]]]:
 	variant_entries = []
 
+	# BUILD_ALL (the workflow's "kernel-all" output) selects every variant, so that all of them come out of one run
+	# and are posted together
+	build_all = get_env_bool("BUILD_ALL")
 	for env_var, configs in BUILD_CONFIGS.items():
-		if get_env_bool(env_var):
+		if build_all or get_env_bool(env_var):
 			variant_entries.extend(configs)
 
 	# The NoDS variants only differ from their twin by having DroidSpaces switched off. With DroidSpaces

@@ -304,9 +304,17 @@ class ReleaseString(Case):
 
     def test_the_formula_is_the_one_build_sh_uses(self):
         build = (ROOT / "build.sh").read_text()
+        # The kernel release now comes from the identity (build-identity.json); the probe still composes the older formula
+        # when it is not given --release-suffix, and follows build.sh when it is.
         self.assertIn('SUFFIX="${RUN_NUM}-${LATEST_COMMIT_HASH}"', build)
-        self.assertIn('config --set-str CONFIG_LOCALVERSION "-${KERNEL_NAME}${SUFFIX}"', build)
+        self.assertIn('config --set-str CONFIG_LOCALVERSION "-${IDENT_RELEASE_SUFFIX}"', build)
         self.assertEqual(mp.compose_release("6.1.177", "GKI", "-r12", "abc1234"), "6.1.177-GKI-r12-abc1234")
+
+    def test_the_probe_follows_build_sh_when_given_the_release_suffix(self):
+        r = self.report("--release-suffix", "android14-11-HyperCore")
+        today = self.find(r, "forms today")
+        self.assertEqual(today["detail"], "6.1.177-android14-11-HyperCore (30 characters)")
+        self.assertEqual(today["evidence"], ["build.sh: CONFIG_LOCALVERSION=-${IDENT_RELEASE_SUFFIX} (build-identity.json)"])
 
     def test_the_computed_string_is_compared_with_the_dot_config(self):
         f = self.find(self.report(), "Computed string matches .config")
@@ -572,9 +580,9 @@ class Wiring(unittest.TestCase):
         self.assertLess(hook, text.index('if [ "$TEST" = "yes" ]'))
         self.assertLess(hook, text.index('if [[ $TODO == "defconfig" ]]'))
 
-    def test_the_build_s_release_string_lines_are_exactly_what_they_were(self):
+    def test_the_build_s_release_string_lines_are_the_identity_ones(self):
         lines = [l.strip() for l in (ROOT / "build.sh").read_text().splitlines() if "LOCALVERSION" in l]
-        self.assertEqual(lines, ['config --set-str CONFIG_LOCALVERSION "-${KERNEL_NAME}${SUFFIX}"', "config --disable CONFIG_LOCALVERSION_AUTO"])
+        self.assertEqual(lines, ['config --set-str CONFIG_LOCALVERSION "-${IDENT_RELEASE_SUFFIX}"', "config --disable CONFIG_LOCALVERSION_AUTO"])
         self.assertIn('SUFFIX="${RUN_NUM}-${LATEST_COMMIT_HASH}"', (ROOT / "build.sh").read_text())
 
     def test_the_workflow_passes_the_two_optional_repository_variables(self):

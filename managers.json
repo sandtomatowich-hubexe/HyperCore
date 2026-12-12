@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "_about": "The root managers HyperCore knows. Keys are the KSU codes of build.sh. 'repo' is the driver repository, 'apk_repo' the repository whose GitHub releases carry the manager APK (its signing certificate is read at build time for the all-managers option, see scripts/managers/collect_signatures.py; an entry without it is simply not added), and 'telegram' the channel a click on the release button should open. An empty 'telegram' means the button opens the GitHub repository instead. Only add a channel link you have checked.",
+  "managers": {
+    "KSU":   {"name": "KernelSU",      "repo": "tiann/KernelSU",             "apk_repo": "tiann/KernelSU",             "telegram": ""},
+    "BSU":   {"name": "BakaSU",        "repo": "Baka-SU/BakaSU",             "apk_repo": "Baka-SU/BakaSU",             "telegram": ""},
+    "KSUN":  {"name": "KernelSU-Next", "repo": "KernelSU-Next/KernelSU-Next", "apk_repo": "KernelSU-Next/KernelSU-Next", "telegram": ""},
+    "FINA":  {"name": "FinaSU",        "repo": "LyraVoid/FinaSU",            "apk_repo": "LyraVoid/FinaSU",            "telegram": ""},
+    "SKSU":  {"name": "SukiSU-Ultra",  "repo": "SukiSU-Ultra/SukiSU-Ultra",  "apk_repo": "SukiSU-Ultra/SukiSU-Ultra",  "telegram": ""},
+    "KOWSU": {"name": "KowSU",         "repo": "KOWX712/KernelSU",           "apk_repo": "KOWX712/KowSU",              "telegram": ""},
+    "RKSU":  {"name": "RKSU",          "repo": "rsuntk/KernelSU",            "apk_repo": "rsuntk/KernelSU",            "telegram": "https://t.me/rsukrnlsu"},
+    "MAMBO": {"name": "MamboSU",       "repo": "hzzmonetvn/MamboSU",         "apk_repo": "RapliVx/MamboSU",            "telegram": ""},
+    "WKSU":  {"name": "WildKSU",       "repo": "WildKernels/WildKSU",        "apk_repo": "WildKernels/WildKSU",        "telegram": ""},
+    "5EC1":  {"name": "5ec1cff KernelSU", "repo": "5ec1cff/KernelSU",        "apk_repo": "5ec1cff/KernelSU",           "telegram": ""}
+  }
+}

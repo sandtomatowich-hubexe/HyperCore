@@ -22,6 +22,100 @@ ksu_root_dir() {
     dirname "$(readlink -f "$link")"
 }
 
+# ---------------------------------------------------------------------------------------------------------
+# HyperCore identity (build-identity.json, py/identity.py): the kernel release in uname -r, the builder, the name the root
+# manager shows as "Kernel driver version", and the banner of the installer.
+# ---------------------------------------------------------------------------------------------------------
+
+# The KMI generation of the kernel source ("11" in android14-11), from KMI_GENERATION= in its build.config files; empty when
+# the tree does not say. HYPERCORE_KMI_GENERATION overrides it. Nothing is guessed.
+kmi_generation_from_source() {
+    local f v
+    for f in "$KSRC"/build.config.common "$KSRC"/build.config.constants "$KSRC"/build.config.*; do
+        [ -f "$f" ] || continue
+        v="$(sed -nE 's/^KMI_GENERATION=([0-9]+).*/\1/p' "$f" | head -n 1)"
+        if [ -n "$v" ]; then echo "$v"; return 0; fi
+    done
+    return 0
+}
+
+# Sets IDENT_* (brand, build user and host, device, release suffix, kernel release) and writes $WORKDIR/identity-record.json.
+resolve_identity() {
+    local rec="$WORKDIR/identity-record.json" out
+    out="$(python3 "$WORKDIR/py/identity.py" resolve --linux "$LINUX_VERSION" --kmi "${KERNEL_KMI:-}" \
+        --kmi-generation "$(kmi_generation_from_source)" --device "${HYPERCORE_DEVICE:-}" --out "$rec")" || {
+        error "The kernel identity could not be resolved; stopping before the kernel is compiled"
+        exit 1
+    }
+    eval "$out"
+    log "Identity: $IDENT_KERNEL_RELEASE, builder $IDENT_BUILD_USER @ $IDENT_BUILD_HOST, device $IDENT_DEVICE (KMI generation: $IDENT_KMI_GENERATION_SOURCE)"
+}
+
+# Put the HyperCore name into the root fork's driver version (KSU_VERSION_FULL in its kernel/Kbuild, which is what the manager
+# shows as "Kernel driver version"). Done for every fork that defines it on one line; a fork that does not is recorded as not
+# applied (the check after the build says so), never edited blindly.
+brand_ksu_driver() {
+    local rec="$WORKDIR/identity-record.json" root kbuild tag name
+    [ -e "$KSRC/drivers/kernelsu" ] || return 0
+    root="$(ksu_root_dir)"; kbuild="$root/kernel/Kbuild"
+    if [ ! -f "$kbuild" ] || ! grep -qE '^[[:space:]]*KSU_VERSION_FULL[[:space:]]*[:?]?=' "$kbuild"; then
+        warning "This KernelSU fork does not define KSU_VERSION_FULL in kernel/Kbuild; its driver version keeps its own name"
+        return 0
+    fi
+    if grep -E '^[[:space:]]*KSU_VERSION_FULL[[:space:]]*[:?]?=.*\\$' "$kbuild" >/dev/null; then
+        warning "KSU_VERSION_FULL spans several lines in this fork; its driver version keeps its own name"
+        return 0
+    fi
+    tag="$(command git -C "$root" describe --tags --abbrev=0 2>/dev/null || true)"
+    tag="${tag//[^A-Za-z0-9._-]/_}"
+    name="$(python3 "$WORKDIR/py/identity.py" driver-name --record "$rec" --tag "$tag")" || exit 1
+    sed -i -E "s|^([[:space:]]*)KSU_VERSION_FULL[[:space:]]*[:?]?=.*|\1KSU_VERSION_FULL := ${name}|" "$kbuild"
+    DRIVER_NAME="$name" python3 -c 'import json, os, sys
+p = sys.argv[1]
+r = json.load(open(p))
+r["driver_name_applied"] = os.environ["DRIVER_NAME"]
+json.dump(r, open(p, "w"), indent=2)' "$rec"
+    log "Root manager driver version: $name"
+}
+
+# After the build: what the kernel reports (the image's version line and the driver name) against the record. A release that does
+# not match is a failure of the configuration and stops the build; a driver name that is not found is reported (some forks build
+# the string in another way) but does not.
+verify_identity() {
+    local rec="$WORKDIR/identity-record.json" res
+    res="$(python3 "$WORKDIR/py/identity.py" verify --record "$rec" --image "${KERNEL_IMAGE:-/nonexistent}")" || exit 1
+    log "Identity check: $res"
+    if grep -q '"release": "mismatch"' "$rec"; then
+        error "The kernel does not report the release $IDENT_KERNEL_RELEASE: $(sed -nE 's/.*"observed": "([^"]*)".*/\1/p' "$rec")"
+        exit 1
+    fi
+    {
+        echo "### Kernel identity"
+        echo "- release: \`$IDENT_KERNEL_RELEASE\` ($res)"
+        echo "- builder: $IDENT_BUILD_USER @ $IDENT_BUILD_HOST"
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
+
+# The installer: write the HyperCore banner (AnyKernel3 prints the file `banner`), remove banner blocks that still name the
+# template's previous project, and report what is left of it. Needs the timestamp record.
+brand_anykernel() {
+    local ak="$WORKDIR/anykernel" rec="$WORKDIR/identity-record.json" tsrec="$WORKDIR/timestamp-record.json" ts left
+    ts="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["effective_kbuild_build_timestamp"])' "$tsrec")" || exit 1
+    python3 "$WORKDIR/py/identity.py" banner --record "$rec" --timestamp "$ts" --build-number "${KBUILD_BUILD_VERSION:-1}" > "$WORKDIR/hypercore-banner.txt" || exit 1
+    python3 "$WORKDIR/scripts/anykernel/brand.py" --dir "$ak" --banner "$WORKDIR/hypercore-banner.txt" \
+        --version-line "$IDENT_BRAND ${RELEASE:-} (Linux $LINUX_VERSION)" --report "$WORKDIR/installer-branding.json" || exit 1
+    left="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["leftover"]))' "$WORKDIR/installer-branding.json")"
+    if [ "$left" != "0" ]; then
+        warning "The installer still mentions the template's previous project ($left place(s)); see installer-branding.json"
+        {
+            echo "### Installer branding"
+            echo "Still mentioned in the installer files:"
+            python3 -c 'import json,sys
+for x in json.load(open(sys.argv[1]))["leftover"]: print("- " + x["file"] + ":" + str(x["line"]) + " " + x["text"])' "$WORKDIR/installer-branding.json"
+        } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    fi
+}
+
 # Kernel build timestamp policy (build-timestamp.json, py/build_timestamp.py, HC-REQ-BUILD-TIMESTAMP-001). The policy is
 # resolved here, before anything is compiled, and the effective value is what Kbuild receives as KBUILD_BUILD_TIMESTAMP. A
 # policy that cannot be resolved stops the build; the host's current time is never used unless the build-time policy was
@@ -101,22 +195,57 @@ install_toolchain() {
 
 # RKSU and MamboSU: which repository and branch to integrate. Both default to the projects' own repositories, so the
 # RKSU_REPO / RKSU_REF and MAMBOSU_REPO / MAMBOSU_REF repository variables are optional overrides (empty means default).
-#   RKSU     rsuntk/KernelSU (Rissu's fork); its SUSFS branch is susfs-rksu-master, "not always updated" per its README
-#   MamboSU  hzzmonetvn/MamboSU (a fork of RapliVx/KernelSU); the SUSFS branch name is the same in the README of both
-# Without SUSFS the plain branch is used. install_ksu checks that the branch exists before anything is cloned, and names the
-# branches that do exist when it does not.
-# Sets ROOT_LABEL, ROOT_REPO and ROOT_REF.
+#   RKSU     rsuntk/KernelSU (Rissu's fork)
+#   MamboSU  hzzmonetvn/MamboSU (a fork of RapliVx/KernelSU)
+# The branch is found, not assumed: with SUSFS the first of susfs-rksu-master, master, main that exists in that repository
+# (git ls-remote), without SUSFS the first of master, main. A branch named in a variable has to exist. Whether the chosen tree
+# carries SUSFS itself is decided afterwards (ksu_tree_has_susfs); if it does not, SUSFS is applied as a required patch.
+# Sets ROOT_LABEL, ROOT_REPO and ROOT_REF. KSU_GIT_BASE (default https://github.com) is where repositories are cloned from.
 resolve_root_fork() {
-    local plain
+    local want base="${KSU_GIT_BASE:-https://github.com}" candidates ref heads
     case "$1" in
-        RKSU)  ROOT_LABEL="RKSU";    ROOT_REPO="${RKSU_REPO:-rsuntk/KernelSU}";        plain=main ;;
-        MAMBO) ROOT_LABEL="MamboSU"; ROOT_REPO="${MAMBOSU_REPO:-hzzmonetvn/MamboSU}";  plain=master ;;
+        RKSU)  ROOT_LABEL="RKSU";    ROOT_REPO="${RKSU_REPO:-rsuntk/KernelSU}";       want="${RKSU_REF:-}" ;;
+        MAMBO) ROOT_LABEL="MamboSU"; ROOT_REPO="${MAMBOSU_REPO:-hzzmonetvn/MamboSU}"; want="${MAMBOSU_REF:-}" ;;
         *) error "resolve_root_fork: unknown root fork '$1'"; return 1 ;;
     esac
-    if [ "$1" = "RKSU" ]; then ROOT_REF="${RKSU_REF:-}"; else ROOT_REF="${MAMBOSU_REF:-}"; fi
-    if [ -z "$ROOT_REF" ]; then
-        if susfs_included; then ROOT_REF="susfs-rksu-master"; else ROOT_REF="$plain"; fi
+    # "command git": the retrying git wrapper prints its progress on stdout, which would end up in the branch list
+    for _try in 1 2 3; do
+        heads="$(command git ls-remote --heads "$base/$ROOT_REPO" 2>/dev/null | sed 's#.*refs/heads/##')"
+        [ -n "$heads" ] && break
+        sleep "$((_try * 2))"
+    done
+    if [ -z "$heads" ]; then
+        error "Could not list the branches of $ROOT_REPO ($base/$ROOT_REPO)"
+        return 1
     fi
+    if [ -n "$want" ]; then
+        printf '%s\n' "$heads" | grep -qxF -- "$want" || {
+            error "$ROOT_REPO has no branch '$want'. Branches there: $(printf '%s' "$heads" | grep -v '^dependabot/' | head -n 15 | tr '\n' ' ')"
+            return 1
+        }
+        ROOT_REF="$want"
+        return 0
+    fi
+    if susfs_included; then candidates="susfs-rksu-master master main"; else candidates="master main"; fi
+    for ref in $candidates; do
+        if printf '%s\n' "$heads" | grep -qxF -- "$ref"; then ROOT_REF="$ref"; return 0; fi
+    done
+    error "$ROOT_REPO has none of: $candidates. Branches there: $(printf '%s' "$heads" | grep -v '^dependabot/' | head -n 15 | tr '\n' ' ') (set the matching _REF variable)"
+    return 1
+}
+
+# Clone a KernelSU fork at a branch and link it into the kernel tree, the way install_ksun does. The fork's own setup.sh is
+# not used: those scripts end with "git checkout <ref> || echo Checkout default branch", and some clone another repository
+# than the one they were downloaded from, so a branch that is not there quietly gives the default branch (this is what
+# happened to MamboSU in run 128610776652). A direct clone of the named branch cannot do that.
+install_ksu_direct() {
+    local repo="$1" ref="$2" base="${KSU_GIT_BASE:-https://github.com}" got
+    log "Installing KernelSU from $repo @ $ref"
+    rm -rf KernelSU
+    command git clone -q "$base/$repo" -b "$ref" KernelSU || { error "Could not clone $repo @ $ref"; exit 1; }
+    got="$(command git -C KernelSU rev-parse --abbrev-ref HEAD)"
+    [ "$got" = "$ref" ] || { error "Cloned $repo is on '$got', not '$ref'"; exit 1; }
+    link_ksu_tree
 }
 
 # True when the KernelSU fork already carries SUSFS in its own tree (a SUSFS branch, or SukiSU's layout), so that simonpunk's
@@ -129,6 +258,28 @@ ksu_tree_has_susfs() {
 # Extra managers' signatures (patches/0001-feat-add-multiple-managers.patch), MM=true.
 # The patch targets tiann's apk_sign.c layout. Forks with their own multi-manager support may not
 # match it; then the fork's built-in support is used and the +MM tag is left off the zip name.
+# All managers: on top of the fixed list of the multiple-managers patch, add the signing certificate of every manager in
+# managers.json that publishes an APK (scripts/managers/collect_signatures.py). A manager that cannot be fetched is skipped and
+# reported; MM_RELEASE_SIGNATURES=false keeps the fixed list only. The result is in $WORKDIR/manager-signatures.txt.
+collect_all_manager_signatures() {
+    local root="$1" header="$1/kernel/manager/manager_hash.h" rep="$WORKDIR/manager-signatures.txt"
+    : > "$rep"
+    if [ "${MM_RELEASE_SIGNATURES:-true}" = "false" ]; then
+        log "Manager signatures from releases are switched off (MM_RELEASE_SIGNATURES=false)"
+        return 0
+    fi
+    [ -f "$header" ] || { warning "$header not found; the manager signature list was not extended"; return 0; }
+    python3 "$WORKDIR/scripts/managers/collect_signatures.py" --into "$header" --report "$rep" >/dev/null \
+        || warning "Collecting manager signatures failed; the fixed list stays"
+    if [ -s "$rep" ]; then
+        log "Managers accepted by this kernel: $(awk -F'|' '$3=="applied"||$3=="already"{print $2}' "$rep" | tr '\n' ',' | sed 's/,$//')"
+        {
+            echo "### Manager signatures"
+            awk -F'|' '{print "- " $2 ": " $3 ($6 != "" && $3 == "skipped" ? " (" $6 ")" : "")}' "$rep"
+        } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    fi
+}
+
 add_multi_managers() {
     [ "${MM:-false}" = "true" ] || return 0
     local root; root="$(ksu_root_dir)"
@@ -136,6 +287,7 @@ add_multi_managers() {
         (cd "$root" && git apply "$PATCHES_DIR/0001-feat-add-multiple-managers.patch")
         success "Extra manager signatures applied"
         VARIANT+="+MM"
+        collect_all_manager_signatures "$root"
     elif [ "$KSU" = "BSU" ] && grep -rqs --include='Kconfig*' 'KSU_MULTI_MANAGER_SUPPORT' "$root/kernel"; then
         export MM_KCONFIG=true
         log "BakaSU has its own multi-manager option; enabling CONFIG_KSU_MULTI_MANAGER_SUPPORT"
@@ -508,6 +660,9 @@ write_tg_meta() {
         BSU)  rname="BakaSU";        rrepo="Baka-SU/BakaSU" ;;
         KSUN) rname="KernelSU-Next"; rrepo="${KSUN_USED_REPO:-KernelSU-Next/KernelSU-Next}" ;;
         FINA) rname="FinaSU";        rrepo="LyraVoid/FinaSU" ;;
+        SKSU) rname="SukiSU-Ultra";  rrepo="${SKSU_REPO:-SukiSU-Ultra/SukiSU-Ultra}" ;;
+        KOWSU) rname="KowSU";        rrepo="${KOWSU_REPO:-KOWX712/KernelSU}" ;;
+        RKSU|MAMBO) rname="${ROOT_LABEL:-$KSU}"; rrepo="${ROOT_REPO:-}" ;;
     esac
     if [ -n "$rname" ] && [ -e "$KSRC/drivers/kernelsu" ]; then
         root="$(dirname "$(readlink -f "$KSRC/drivers/kernelsu")")"
@@ -525,7 +680,8 @@ write_tg_meta() {
     META_NOMOUNT_VER="${NOMOUNT_VERSION:-}" META_REKERNEL_VER="${REKERNEL_VERSION:-}" META_BBG_VER="${BBG_VERSION:-}" \
     META_BBRV3_VER="${BBRV3_VERSION:-}" META_BBRV3_REPO="${BBRV3_REPO:-}" \
     META_TC_ID="${TOOLCHAIN_ID:-}" META_TC_LABEL="${TOOLCHAIN_LABEL:-}" META_TC_VERSION="${TOOLCHAIN_VERSION:-}" META_TC_SOURCE="${TOOLCHAIN_SOURCE:-}" \
-    META_TS_FILE="$WORKDIR/timestamp-record.json" \
+    META_TS_FILE="$WORKDIR/timestamp-record.json" META_MGR_FILE="$WORKDIR/manager-signatures.txt" \
+    META_ID_FILE="$WORKDIR/identity-record.json" META_INST_FILE="$WORKDIR/installer-branding.json" \
     META_FEATURE_STATUS="$(cat "$WORKDIR/feature-status.txt" 2>/dev/null | tr '\n' ',' || true)" \
     python3 - <<'PY'
 import json, os
@@ -548,6 +704,11 @@ meta = {
     # Versions of the integrated projects, where the build could read them (tag, else short commit)
     "feature_versions": {k: v for k, v in (("nomount", e("META_NOMOUNT_VER")), ("rekernel", e("META_REKERNEL_VER")),
                                            ("baseband_guard", e("META_BBG_VER")), ("bbrv3", e("META_BBRV3_VER"))) if v},
+    # The kernel's identity (release, builder, driver name) and whether the kernel reports it; the installer's branding result
+    "identity": (json.load(open(e("META_ID_FILE"))) if e("META_ID_FILE") and os.path.exists(e("META_ID_FILE")) else {}),
+    "installer": (json.load(open(e("META_INST_FILE"))) if e("META_INST_FILE") and os.path.exists(e("META_INST_FILE")) else {}),
+    # Managers whose signature this kernel accepts beyond its own (all-managers option): code -> applied / already / skipped
+    "managers": {l.split("|")[0]: l.split("|")[2] for l in (open(e("META_MGR_FILE")).read().splitlines() if e("META_MGR_FILE") and os.path.exists(e("META_MGR_FILE")) else []) if l.count("|") >= 2},
     # What the build recorded for the features it integrates itself: applied / skipped / not_attempted
     "toolchain": {k: v for k, v in (("id", e("META_TC_ID")), ("label", e("META_TC_LABEL")), ("version", e("META_TC_VERSION")), ("source", e("META_TC_SOURCE"))) if v},
     "build_timestamp": (json.load(open(e("META_TS_FILE"))) if e("META_TS_FILE") and os.path.exists(e("META_TS_FILE")) else {}),
@@ -903,6 +1064,7 @@ run_compat_probe() {
     mkdir -p "$out"
     if python3 "${WORKDIR:-.}/py/module_probe.py" --src "$KSRC" --config "$OUTDIR/.config" \
             --kernel-name "${KERNEL_NAME:-}" --run-num="${RUN_NUM:-}" --sha7 "$sha7" --brand "${HYPERCORE_PROBE_BRAND:-HyperCore}" \
+            --release-suffix "${IDENT_RELEASE_SUFFIX:-}" \
             --json "$out/probe-$name.json" --markdown "$out/probe-$name.md" >/dev/null; then
         [ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat "$out/probe-$name.md" >> "$GITHUB_STEP_SUMMARY"
         log "Compatibility probe written to probe-$name.md and probe-$name.json (read-only, nothing was changed)"
