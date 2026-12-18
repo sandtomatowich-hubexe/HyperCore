@@ -206,7 +206,7 @@ works.
    | `ALLOW_SKIPPED_PATCHES` | `true` lets an exact-version build continue when a required patch does not apply. It has no effect on optional patches, see [Optional patches](#optional-patches) |
    | `BSU_ALLOW_SUSFS_MISMATCH` | `true` removes BakaSU's own SUSFS version guard. Off by default, because it can produce a kernel that builds but misbehaves |
 
-4. Optional repository secrets for Telegram: `BOT_TOKEN`, `CHAT_ID`, `TOPIC_ID`. See [Telegram releases](#telegram-releases).
+4. Optional repository secrets for Telegram: `BOT_TOKEN`, `CHAT_ID`, `TOPIC_ID`, and for more chats `TELEGRAM_TARGETS` or `CHAT_ID_2`/`TOPIC_ID_2`... See [Telegram releases](#telegram-releases).
 5. Actions, **Kernel Builder**, Run workflow. Choose your options and wait. The first test run, with seven 6.1 variants
    building in parallel, took about 33 minutes.
 6. Download the zips from the run artifacts, the Release, or the Pages site.
@@ -487,6 +487,22 @@ been delivered is not posted twice. If part of the build failed, an extra messag
 
 > Never put the token in a file, an issue or a chat message. If it leaks, revoke it in BotFather with `/revoke`.
 > Telegram bots can upload files up to 50 MB. Larger zips are skipped and stay on the Release page.
+
+**Several chats, channels or topics.** `CHAT_ID` and `TOPIC_ID` stay the first target. Every further target gets exactly the same
+posts, and one that fails does not stop the others. Add them as repository secrets in either form:
+
+| Secret | Content |
+|---|---|
+| `TELEGRAM_TARGETS` | one target per line (commas and semicolons also work): `chat_id` or `chat_id/thread_id`, for example `-1001234567890/55` for a forum topic, or `@mychannel` |
+| `CHAT_ID_2` and `TOPIC_ID_2`, up to `_9` | the same as `CHAT_ID` and `TOPIC_ID` (the topic is optional) |
+
+The same target twice counts once, and the same chat with another topic is another target. An entry that is not a chat id or a
+thread number is reported by its position (never its value) and ignored. The log names a target by the last four characters of its
+chat id, never the whole id. If any target fails, the step ends red and says which, after every other target has been served.
+
+**Big posts.** All kernels with identical tables go in one message, but one request cannot carry unlimited zips. When Telegram
+answers "Request Entity Too Large" (nothing was posted), the group is split in halves, recursively, until each part is accepted;
+the first part notifies and the rest are silent. Rich messages stay rich.
 
 ## Troubleshooting
 

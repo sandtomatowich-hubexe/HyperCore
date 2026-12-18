@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-14
+
+### Added
+- **Several Telegram targets** (chats, channels, forum topics): `TELEGRAM_TARGETS` (one `chat_id` or `chat_id/thread_id` per line) and the
+  secret pairs `CHAT_ID_2`/`TOPIC_ID_2` up to `_9`, besides the existing `CHAT_ID`/`TOPIC_ID`. Every target gets the same posts, a failing one
+  does not stop the others, the state of one target (rich messages, colours) does not leak into the next, and no chat id is ever written
+  whole to the log.
+
+### Fixed
+- **"Request Entity Too Large"** (run 132898631476): a grouped message with all of a `kernel-all` run's zips was one request of well over
+  200 MB, Telegram refused it, and every post fell back to plain files. Such a refusal (nothing is posted) now splits the group in halves,
+  recursively, and rich messages stay rich.
+
 ## 2026-12-08
 
 ### Fixed

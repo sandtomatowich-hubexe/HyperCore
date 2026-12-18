@@ -6,7 +6,11 @@ feature switches, link buttons for the root solution and the CI run, and the zip
 If Telegram rejects the rich message, the same information is sent as a normal document with an HTML caption.
 
 Environment (set by the workflow):
-  BOT_TOKEN, CHAT_ID           required; TOPIC_ID optional (forum topics only)
+  BOT_TOKEN, CHAT_ID           required; TOPIC_ID optional (forum topics only). This is the first target.
+  TELEGRAM_TARGETS             optional, more targets: one "chat_id" or "chat_id/thread_id" per line (or separated by commas
+                               or semicolons). A chat is a number such as -1001234567890 or a channel name such as @mychannel.
+  CHAT_ID_2 / TOPIC_ID_2 ...   optional, more targets as secret pairs (up to _9), same meaning as CHAT_ID / TOPIC_ID.
+                               Every target gets the same posts; a target that fails does not stop the others.
   BUILD_RESULT                 result of the build matrix: success / failure / cancelled
   RELEASE_URL, RUN_URL, COMMIT_URL, RUN_NUMBER
   ARTIFACT_DIR                 default: release-artifacts (zips plus the <zip>.meta.json files written by build.sh)
@@ -48,10 +52,60 @@ def call(method, fields, upload=None):
     return bool(res.get("ok")), res.get("description", "")
 
 
+CHAT_RE = re.compile(r"^(-?\d{5,20}|@[A-Za-z][A-Za-z0-9_]{3,})$")
+THREAD_RE = re.compile(r"^\d{1,12}$")
+_CURRENT = None  # the (chat, thread) being served; None means the first target
+
+
+def parse_targets(text):
+    """Targets from a list written as "chat", "chat/thread" or "chat:thread" per line, comma or semicolon. Returns
+    (targets, problems); a problem names the position of the entry, never its value, so no chat id reaches the log."""
+    targets, problems = [], []
+    for n, raw in enumerate([x.strip() for x in re.split(r"[\n,;]+", text or "") if x.strip()], 1):
+        chat, _, thread = raw.replace(":", "/").partition("/") if not raw.startswith("@") else raw.partition("/")
+        chat, thread = chat.strip(), thread.strip()
+        if not CHAT_RE.match(chat):
+            problems.append(f"entry {n} is not a chat id or @channel name")
+        elif thread and not THREAD_RE.match(thread):
+            problems.append(f"entry {n} has a thread id that is not a number")
+        else:
+            targets.append((chat, thread))
+    return targets, problems
+
+
+def build_targets():
+    """Every chat to post to, first target first, without duplicates. Returns (targets, problems)."""
+    found, problems = [], []
+    if CHAT:
+        found.append((CHAT, TOPIC))
+    more, bad = parse_targets(E("TELEGRAM_TARGETS", ""))
+    found += more
+    problems += bad
+    for i in range(2, 10):
+        chat, topic = E(f"CHAT_ID_{i}", "").strip(), E(f"TOPIC_ID_{i}", "").strip()
+        if not chat:
+            continue
+        got, bad = parse_targets(f"{chat}/{topic}" if topic else chat)
+        found += got
+        problems += [f"CHAT_ID_{i}: {b.split(' ', 2)[2]}" for b in bad]
+    unique = []
+    for t in found:
+        if t not in unique:
+            unique.append(t)
+    return unique, problems
+
+
+def mask(target):
+    """A name for a target in logs: the last four characters of the chat and the thread, never the whole id."""
+    chat, thread = target
+    return f"chat ...{chat[-4:]}" + (f" topic {thread}" if thread else "")
+
+
 def common(extra=None):
-    f = {"chat_id": CHAT}
-    if TOPIC:
-        f["message_thread_id"] = TOPIC
+    chat, topic = _CURRENT if _CURRENT is not None else (CHAT, TOPIC)
+    f = {"chat_id": chat}
+    if topic:
+        f["message_thread_id"] = topic
     f.update(extra or {})
     return f
 
@@ -365,6 +419,13 @@ def is_style_rejection(desc):
     return d.startswith("Bad Request") and re.search(r"\bstyle\b", d, re.I) is not None
 
 
+def is_too_large(desc):
+    """Telegram refused the request because it is too big (HTTP 413). The server answers before it creates anything, so
+    nothing was posted and a smaller request is safe."""
+    d = (desc or "").lower()
+    return "request entity too large" in d or "payload too large" in d
+
+
 def send_rich_group(items, silent, styled=True):
     """Send (zip_path, meta) pairs of one kernel as a single rich message."""
     blocks = build_group_blocks(items)
@@ -422,17 +483,89 @@ def send_fallback(meta, zip_path, silent):
     return call("sendDocument", fields, ("document", zip_path))
 
 
+class Sender:
+    """The posting of one set of kernels to one target. rich_ok and styled_ok are remembered across the groups of that target."""
+
+    def __init__(self):
+        self.rich_ok = True
+        self.styled_ok = True
+        self.failed = False
+
+    def rich(self, group, silent):
+        ok, desc = send_rich_group(group, silent, styled=self.styled_ok)
+        if not ok and self.styled_ok and is_style_rejection(desc):
+            # Telegram refused the button colours themselves, so nothing was posted: try once without them
+            print(f"::warning::sendRichMessage rejected the button colours ({desc}); retrying without colours")
+            self.styled_ok = False
+            ok, desc = send_rich_group(group, silent, styled=False)
+        return ok, desc
+
+    def post(self, group, silent):
+        if self.rich_ok:
+            ok, desc = self.rich(group, silent)
+            if ok:
+                if len(group) > 1:
+                    print(f"Posted {len(group)} kernels in one message ({os.path.basename(group[0][0])} and others)")
+                return
+            if len(group) > 1 and is_too_large(desc):
+                # One request cannot carry that many zips: nothing was posted, so send the two halves, each as its own message
+                mid = (len(group) + 1) // 2
+                print(f"::warning::{len(group)} kernels are too big for one message ({desc}); sending {mid} and {len(group) - mid} separately")
+                time.sleep(2)
+                self.post(group[:mid], silent)
+                time.sleep(2)
+                self.post(group[mid:], True)
+                return
+            if len(group) > 1 and desc.startswith("Bad Request"):
+                # Telegram explicitly refused the combined message, so nothing was posted: send each kernel as its own
+                # rich message instead (never after a network error or timeout, where the first one may have arrived)
+                print(f"::warning::Telegram refused the combined message ({desc}); sending each kernel separately")
+                for j, member in enumerate(group):
+                    if j:
+                        time.sleep(2)
+                    self.post([member], silent or j > 0)
+                return
+            print(f"::warning::sendRichMessage failed ({desc}); falling back to plain documents")
+            self.rich_ok = False
+        for j, (z, meta) in enumerate(group):
+            if j:
+                time.sleep(2)
+            ok, desc = send_fallback(meta, z, silent or j > 0)
+            if not ok:
+                print(f"::error::Telegram upload of {os.path.basename(z)} failed: {desc}")
+                self.failed = True
+
+
+def deliver(items, zips, result):
+    """Everything for the current target: the grouped kernel messages and, when something went wrong, a status message.
+    Returns True when every part was posted."""
+    sender = Sender()
+    # Kernels with identical tables share one message (tables once, then each zip under its root solution)
+    for gi, group in enumerate(group_items(items)):
+        if gi:
+            time.sleep(2)  # stay under the per-chat rate limit
+        sender.post(group, gi > 0)
+    if not zips or result != "success":
+        text = "<b>No kernels were produced.</b>" if not zips else \
+               f"<b>Build finished with problems</b> ({html.escape(result)}). Only the successful kernels were posted."
+        if E("RUN_URL"):
+            text += f'\n<a href="{html.escape(E("RUN_URL"))}">CI #{html.escape(E("RUN_NUMBER", ""))}</a>'
+        ok, desc = call("sendMessage", common({"text": text, "parse_mode": "HTML"}))
+        sender.failed = sender.failed or not ok
+    return not sender.failed
+
+
 def main():
-    if not TOKEN or not CHAT:
+    global _CURRENT
+    targets, problems = build_targets()
+    for p in problems:
+        print(f"::warning::Telegram target ignored: {p}")
+    if not TOKEN or not targets:
         print("::error::BOT_TOKEN and CHAT_ID secrets are required")
         return 1
 
     zips = sorted(glob.glob(os.path.join(ART, "*.zip")))
     result = E("BUILD_RESULT", "success")
-    failed = False
-    rich_ok = True
-    styled_ok = True
-
     items = []
     for z in zips:
         if os.path.getsize(z) > LIMIT:
@@ -440,56 +573,20 @@ def main():
             continue
         items.append((z, load_meta(z)))
 
-    # Kernels with identical tables share one message (tables once, then each zip under its root solution)
-    for gi, group in enumerate(group_items(items)):
-        if gi:
-            time.sleep(2)  # stay under the per-chat rate limit
-        silent = gi > 0
-        if rich_ok:
-            ok, desc = send_rich_group(group, silent, styled=styled_ok)
-            if not ok and styled_ok and is_style_rejection(desc):
-                # Telegram refused the button colours themselves, so nothing was posted: try once without them
-                print(f"::warning::sendRichMessage rejected the button colours ({desc}); retrying without colours")
-                styled_ok = False
-                ok, desc = send_rich_group(group, silent, styled=False)
-            if not ok and len(group) > 1 and desc.startswith("Bad Request"):
-                # Telegram explicitly refused the combined message, so nothing was posted: send each kernel as its own
-                # rich message instead (never after a network error or timeout, where the first one may have arrived)
-                print(f"::warning::Telegram refused the combined message ({desc}); sending each kernel separately")
-                ok = True
-                for j, member in enumerate(group):
-                    if j:
-                        time.sleep(2)
-                    ok1, desc1 = send_rich_group([member], silent or j > 0, styled=styled_ok)
-                    if not ok1:
-                        ok, desc = False, desc1
-                        failed_member = j
-                        break
-                if not ok:
-                    print(f"::warning::sendRichMessage failed ({desc}); falling back to plain documents")
-                    rich_ok = False
-                    group = group[failed_member:]
-            elif not ok:
-                print(f"::warning::sendRichMessage failed ({desc}); falling back to plain documents")
-                rich_ok = False
-            elif len(group) > 1:
-                print(f"Posted {len(group)} kernels in one message ({os.path.basename(group[0][0])} and others)")
-        if not rich_ok:
-            for j, (z, meta) in enumerate(group):
-                if j:
-                    time.sleep(2)
-                ok, desc = send_fallback(meta, z, silent or j > 0)
-                if not ok:
-                    print(f"::error::Telegram upload of {os.path.basename(z)} failed: {desc}")
-                    failed = True
-
-    if not zips or result != "success":
-        text = "<b>No kernels were produced.</b>" if not zips else \
-               f"<b>Build finished with problems</b> ({html.escape(result)}). Only the successful kernels were posted."
-        if E("RUN_URL"):
-            text += f'\n<a href="{html.escape(E("RUN_URL"))}">CI #{html.escape(E("RUN_NUMBER", ""))}</a>'
-        ok, desc = call("sendMessage", common({"text": text, "parse_mode": "HTML"}))
-        failed = failed or not ok
+    failed = []
+    for n, target in enumerate(targets, 1):
+        _CURRENT = target
+        if len(targets) > 1:
+            print(f"Posting to target {n} of {len(targets)} ({mask(target)})")
+        try:
+            if not deliver(items, zips, result):
+                failed.append(mask(target))
+        finally:
+            _CURRENT = None
+        if n < len(targets):
+            time.sleep(2)
+    if failed:
+        print(f"::error::Posting failed for: {', '.join(failed)}" + ("" if len(failed) < len(targets) else " (every target)"))
     return 1 if failed else 0
 
 
