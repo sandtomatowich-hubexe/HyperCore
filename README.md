@@ -7,7 +7,7 @@
 **GKI kernels for Android, built in the cloud with GitHub Actions.**
 
 KernelSU and its forks, SUSFS, Baseband Guard, BBRv3, NTSync, DroidSpaces, zram tuning and more.
-Pick the options, run one workflow, get flashable zips, checksums, and GitHub Release.
+Pick the options, run one workflow, get flashable zips and GitHub Release.
 <p align="center">
 
 [![Build](https://img.shields.io/github/actions/workflow/status/sandtomatowich-hubexe/HyperCore/build.yml?label=build&logo=githubactions&logoColor=white)](https://github.com/sandtomatowich-hubexe/HyperCore/actions/workflows/build.yml)
