@@ -203,6 +203,7 @@ works.
    | `MM_RELEASE_SIGNATURES` | `false` keeps the fixed manager list of the multiple-managers patch and does not read the managers' releases. See [All managers](#all-managers) |
    | `HYPERCORE_TIMESTAMP_POLICY`, `HYPERCORE_TIMESTAMP` | Kernel build timestamp policy and, for the `reproducible` policy, its fixed time. See [Build timestamp](#build-timestamp) |
    | `SUSFS_COMMIT` | Pin susfs4ksu to one commit for every variant (default: the branch tip) |
+   | `RKSU_SUSFS_COMMIT`, `MAMBOSU_SUSFS_COMMIT`, `MIDORISU_SUSFS_COMMIT` | Pin the kernel-side SUSFS for one fork only; it wins over `SUSFS_COMMIT` for that fork. A fork's KernelSU side is written for one SUSFS version, and a mismatch fails the compile. A pin may be a commit or written relative to one: `4abb488c0^` is the commit before `4abb488c0`, `abc1234~2` goes back two. The build warns before compiling when the fork and the kernel-side SUSFS disagree (see the job summary) |
    | `ALLOW_SKIPPED_PATCHES` | `true` lets an exact-version build continue when a required patch does not apply. It has no effect on optional patches, see [Optional patches](#optional-patches) |
    | `BSU_ALLOW_SUSFS_MISMATCH` | `true` removes BakaSU's own SUSFS version guard. Off by default, because it can produce a kernel that builds but misbehaves |
 

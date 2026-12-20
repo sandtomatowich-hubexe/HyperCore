@@ -296,15 +296,26 @@ _apply_patch_core() {
     return $?
 }
 
-# A patch did not apply. Show why (which files and hunks), so the log says what drifted instead of only
-# "skipped", and record it. Optional patches (PATCH_OPTIONAL=1, see apply_optional_patch_file) go to their own
-# list and do not fail the step; everything else is listed in skipped-patches.txt and fails as before.
+# What a dry run of a patch says is wrong: for every file with a problem its name, then each failed hunk ("Hunk #2 FAILED at
+# 117."), a missing file, or a patch that is already applied. The first lines of a dry run are the hunks that fit, so a plain head
+# of the output hides the failure; this keeps only the lines that matter. Reads the patch text in $1, prints at most 30 lines.
+patch_failure_report() {
+    echo "$1" | patch -p1 --fuzz=3 --batch --forward --dry-run 2>&1 | awk '
+        /^checking file/ { file = $0; shown = 0; next }
+        /FAILED|[Cc]an.t find file|No file to patch|malformed patch|Reversed|previously applied|rejects|Only garbage/ {
+            if (!shown && file != "") { print file; shown = 1 }
+            print
+        }' | head -n 30 | sed 's/^/        /' || true
+}
+
+# A patch did not apply. Show why (which files and hunks), so the log says what drifted instead of only "skipped", and record it.
+# Optional patches (PATCH_OPTIONAL=1, see apply_optional_patch_file) go to their own list and do not fail the step; everything
+# else is listed in skipped-patches.txt and fails as before.
 _patch_failed() {
     local pname="$1" patch_data="$2" reason="${3:-}" why="" list
     _PATCH_RESULT=skipped
     if [[ -n "$patch_data" ]]; then
-        # "|| true": patch exits non-zero here by definition, and the build runs with errexit and pipefail
-        why="$(echo "$patch_data" | patch -p1 --fuzz=3 --batch --forward --dry-run 2>&1 | head -n 12 | sed 's/^/        /')" || true
+        why="$(patch_failure_report "$patch_data")"
     fi
     [[ -n "$why" ]] && printf '%s\n' "    why $pname does not apply:" "$why" >&2
     [[ -n "$reason" ]] && printf '%s\n' "    why $pname was not applied: $reason" >&2
@@ -622,6 +633,18 @@ clone_susfs() {
     fi
 
     if [ -n "$pin" ]; then
+        # A pin may be written relative to a commit, <sha>^ or <sha>~2 ("the commit before that one"); it is resolved here
+        case "$pin" in
+            *[~^]*)
+                local target
+                target="$(command git -C "$SUSFS_DIR" rev-parse --verify -q "${pin}^{commit}")" || {
+                    error "SUSFS pin '$pin' does not name a commit in $SUSFS_URL (branch $SUSFS_BRANCH)"
+                    exit 1
+                }
+                log "SUSFS pin '$pin' is commit $target"
+                pin="$target"
+                ;;
+        esac
         git -C "$SUSFS_DIR" fetch -q origin "$pin" 2>/dev/null || true
         if ! git -C "$SUSFS_DIR" checkout -q "$pin"; then
             error "Failed to checkout pinned commit $pin for KERNEL_VERSION=$KERNEL_VERSION on branch $SUSFS_BRANCH"

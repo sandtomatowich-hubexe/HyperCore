@@ -12,6 +12,10 @@ require_patch() {
         return 0
     fi
     error "REQUIRED patch does not apply: $(basename "$p") (cwd: $(pwd))"
+    command git apply --check "$p" 2>&1 | head -n 8 | sed 's/^/        git: /' >&2 || true
+    local why
+    why="$(patch_failure_report "$(cat "$p")")"
+    [ -n "$why" ] && printf '%s\n' "    the hunks that do not fit:" "$why" >&2
     exit 1
 }
 
@@ -201,13 +205,16 @@ install_toolchain() {
 # The branch is found, not assumed: with SUSFS the first of susfs-rksu-master, master, main that exists in that repository
 # (git ls-remote), without SUSFS the first of master, main. A branch named in a variable has to exist. Whether the chosen tree
 # carries SUSFS itself is decided afterwards (ksu_tree_has_susfs); if it does not, SUSFS is applied as a required patch.
-# Sets ROOT_LABEL, ROOT_REPO and ROOT_REF. KSU_GIT_BASE (default https://github.com) is where repositories are cloned from.
+# Sets ROOT_LABEL, ROOT_REPO, ROOT_REF and ROOT_SUSFS_PIN (the fork's own SUSFS pin: RKSU_SUSFS_COMMIT, MAMBOSU_SUSFS_COMMIT or
+# MIDORISU_SUSFS_COMMIT; it wins over SUSFS_COMMIT for that fork, because a fork's KernelSU side is written for one SUSFS version).
+# KSU_GIT_BASE (default https://github.com) is where repositories are cloned from.
 resolve_root_fork() {
     local want base="${KSU_GIT_BASE:-https://github.com}" candidates ref heads
+    ROOT_SUSFS_PIN=""
     case "$1" in
-        RKSU)  ROOT_LABEL="RKSU";    ROOT_REPO="${RKSU_REPO:-rsuntk/KernelSU}";       want="${RKSU_REF:-}" ;;
-        MAMBO) ROOT_LABEL="MamboSU"; ROOT_REPO="${MAMBOSU_REPO:-hzzmonetvn/MamboSU}"; want="${MAMBOSU_REF:-}" ;;
-        MIDORI) ROOT_LABEL="MidoriSU"; ROOT_REPO="${MIDORISU_REPO:-midori01/KernelSU}"; want="${MIDORISU_REF:-}" ;;
+        RKSU)  ROOT_LABEL="RKSU";    ROOT_REPO="${RKSU_REPO:-rsuntk/KernelSU}";       want="${RKSU_REF:-}"; ROOT_SUSFS_PIN="${RKSU_SUSFS_COMMIT:-}" ;;
+        MAMBO) ROOT_LABEL="MamboSU"; ROOT_REPO="${MAMBOSU_REPO:-hzzmonetvn/MamboSU}"; want="${MAMBOSU_REF:-}"; ROOT_SUSFS_PIN="${MAMBOSU_SUSFS_COMMIT:-}" ;;
+        MIDORI) ROOT_LABEL="MidoriSU"; ROOT_REPO="${MIDORISU_REPO:-midori01/KernelSU}"; want="${MIDORISU_REF:-}"; ROOT_SUSFS_PIN="${MIDORISU_SUSFS_COMMIT:-}" ;;
         *) error "resolve_root_fork: unknown root fork '$1'"; return 1 ;;
     esac
     # "command git": the retrying git wrapper prints its progress on stdout, which would end up in the branch list
@@ -248,6 +255,46 @@ install_ksu_direct() {
     got="$(command git -C KernelSU rev-parse --abbrev-ref HEAD)"
     [ "$got" = "$ref" ] || { error "Cloned $repo is on '$got', not '$ref'"; exit 1; }
     link_ksu_tree
+}
+
+# The KernelSU side of SUSFS and the kernel side have to be of the same SUSFS generation. A fork written for an older or newer
+# SUSFS than the kernel-side patch we apply fails to compile (run 132898631476: MamboSU asked for
+# CMD_SUSFS_HIDE_SUS_MNTS_FOR_ALL_PROCS, which susfs4ksu v2.4.0 renamed ..._FOR_NON_SU_PROCS). This lists the SUSFS commands and
+# functions the KernelSU tree uses that the kernel-side files do not define, before a long compile finds them. It only warns,
+# because a name inside a disabled #ifdef would be a false alarm, and writes the finding to the job summary.
+# $1 = KernelSU tree, $SUSFS_PATCHES = the kernel-side files of the susfs4ksu checkout.
+susfs_api_check() {
+    local root="$1" defs name missing="" hint
+    defs="$(cat "$SUSFS_PATCHES"/include/linux/susfs*.h "$SUSFS_PATCHES"/fs/susfs.c 2>/dev/null || true)"
+    if [ -z "$defs" ]; then
+        warning "SUSFS API check skipped: no kernel-side SUSFS files under $SUSFS_PATCHES"
+        return 0
+    fi
+    for name in $(grep -rhoE 'CMD_SUSFS_[A-Z0-9_]+' "$root/kernel" 2>/dev/null | sort -u); do
+        printf '%s' "$defs" | grep -qw -- "$name" || missing+="$name "
+    done
+    for name in $(grep -rhoE '\bsusfs_[a-z0-9_]+\(' "$root/kernel" 2>/dev/null | tr -d '(' | sort -u); do
+        printf '%s' "$defs" | grep -qw -- "$name" && continue
+        grep -rqE "^[A-Za-z_].*[[:space:]*]${name}\(.*\)[[:space:]]*\{?[[:space:]]*$" "$root/kernel" 2>/dev/null && continue
+        missing+="$name() "
+    done
+    if [ -z "$missing" ]; then
+        log "SUSFS API check: the KernelSU tree and the kernel-side SUSFS agree"
+        return 0
+    fi
+    warning "SUSFS API mismatch: the KernelSU tree uses names that the kernel-side SUSFS ($(sed -nE 's/^#define SUSFS_VERSION[[:space:]]+"?([^"]*)"?.*/\1/p' "$SUSFS_PATCHES"/include/linux/susfs.h 2>/dev/null | head -n 1)) does not define: $missing"
+    hint="Pin the kernel-side SUSFS to the version ${ROOT_LABEL:-this fork} was written for: RKSU_SUSFS_COMMIT, MAMBOSU_SUSFS_COMMIT or MIDORISU_SUSFS_COMMIT for one fork, SUSFS_COMMIT for every variant."
+    case "$missing" in
+        *HIDE_SUS_MNTS_FOR_ALL_PROCS*)
+            hint+=" CMD_SUSFS_HIDE_SUS_MNTS_FOR_ALL_PROCS is the name before susfs4ksu commit 4abb488c0 renamed it, so a pin of 4abb488c0^ (the commit before the rename) is the first one to try." ;;
+    esac
+    warning "$hint"
+    {
+        echo "### SUSFS API mismatch (${ROOT_LABEL:-KernelSU})"
+        echo "Not defined by the kernel-side SUSFS: \`$missing\`"
+        echo "$hint"
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    return 0
 }
 
 # True when the KernelSU fork already carries SUSFS in its own tree (a SUSFS branch, or SukiSU's layout), so that simonpunk's
@@ -557,17 +604,32 @@ apply_bbrv3() {
         rm -rf "$tmp"
 
         if command git clone -q --depth 1 "$url" "$tmp" 2>/dev/null; then
+            # paths are matched inside the clone: the clone directory is itself called bbrv3-backport, which would match everything
             list="$(
-                find "$tmp" -type f -name '*.patch' \
+                cd "$tmp" && find . -type f -name '*.patch' \
                     \( -ipath '*bbrv3*' -o -ipath '*/bbr/*' \) \
                     -not -ipath '*archived*' 2>/dev/null |
+                    sed "s#^\./#$tmp/#" |
                     bbrv3_rank_candidates || true
             )"
+            if [ -z "$list" ]; then
+                warning "No *.patch with a bbrv3-like path in $url. Top of the repository: $(find "$tmp" -maxdepth 2 -type d -not -path '*/.git*' | sed "s#^$tmp/\?##" | grep -v '^$' | head -n 25 | tr '\n' ' ')"
+            else
+                log "Backport candidates in $url, best first:"
+                printf '%s\n' "$list" | sed "s#^$tmp/#    #" | head -n 20
+            fi
 
             while IFS= read -r cand; do
                 [ -n "$cand" ] || continue
-                bbrv3_looks_complete "$cand" || continue
-                patch_applies "$cand" || continue
+                if ! bbrv3_looks_complete "$cand"; then
+                    log "    skipped ${cand#"$tmp"/}: not a complete BBRv3 backport (it lacks one of the core TCP files)"
+                    continue
+                fi
+                if ! patch_applies "$cand"; then
+                    log "    skipped ${cand#"$tmp"/}: does not apply to this tree"
+                    patch_failure_report "$(cat "$cand")" | head -n 8 >&2
+                    continue
+                fi
                 apply_patch_file "$cand" || continue
 
                 sha="$(command git -C "$tmp" rev-parse --short HEAD 2>/dev/null || true)"

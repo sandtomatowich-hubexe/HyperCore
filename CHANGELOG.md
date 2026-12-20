@@ -8,7 +8,21 @@
   does not stop the others, the state of one target (rich messages, colours) does not leak into the next, and no chat id is ever written
   whole to the log.
 
+### Changed
+- **A patch that does not apply now shows the hunk that fails.** The log used to show the first twelve lines of the dry run, which are the hunks
+  that fit; in run 132898631476 the failure of `bbrv3.patch` came after them and was never printed. The report keeps only the file and the failed
+  hunks, and the same report is printed when a required patch fails (RKSU and MidoriSU stopped at "REQUIRED patch does not apply" with no reason).
+- **BBRv3 backport search says what it found**: the candidates in order, why each was skipped (not a complete backport, or does not apply, with
+  its failed hunks), and, when the repository has no BBRv3 path at all, the top of its layout.
+- **SUSFS API check** before the compile, for RKSU, MamboSU and MidoriSU: the SUSFS commands and functions the KernelSU tree uses that the
+  kernel-side SUSFS does not define are listed in the log and the job summary, with the fix. MamboSU in run 132898631476 used
+  `CMD_SUSFS_HIDE_SUS_MNTS_FOR_ALL_PROCS`, which susfs4ksu 2.4.0 renamed `..._FOR_NON_SU_PROCS`.
+- **Per-fork SUSFS pins** `RKSU_SUSFS_COMMIT`, `MAMBOSU_SUSFS_COMMIT`, `MIDORISU_SUSFS_COMMIT` (win over `SUSFS_COMMIT` for that fork), and a pin may be
+  written relative to a commit (`4abb488c0^`, `abc1234~2`).
+
 ### Fixed
+- **BBRv3 candidate search matched every patch**: the clone directory is called `bbrv3-backport`, and the path filter was applied to the whole
+  path, so every `.patch` in the repository counted as a BBRv3 candidate. It now matches paths inside the repository only.
 - **"Request Entity Too Large"** (run 132898631476): a grouped message with all of a `kernel-all` run's zips was one request of well over
   200 MB, Telegram refused it, and every post fell back to plain files. Such a refusal (nothing is posted) now splits the group in halves,
   recursively, and rich messages stay rich.

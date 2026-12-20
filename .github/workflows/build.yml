@@ -382,6 +382,9 @@ jobs:
           MAMBOSU_REF: ${{ vars.MAMBOSU_REF }}
           MIDORISU_REPO: ${{ vars.MIDORISU_REPO }}
           MIDORISU_REF: ${{ vars.MIDORISU_REF }}
+          RKSU_SUSFS_COMMIT: ${{ vars.RKSU_SUSFS_COMMIT }}
+          MAMBOSU_SUSFS_COMMIT: ${{ vars.MAMBOSU_SUSFS_COMMIT }}
+          MIDORISU_SUSFS_COMMIT: ${{ vars.MIDORISU_SUSFS_COMMIT }}
           KSUN_REPO: ${{ vars.KSUN_REPO }}
           ZSTD: ${{ inputs.ZSTD }}
           LZ4KD: ${{ inputs.LZ4KD }}

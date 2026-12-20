@@ -230,6 +230,8 @@ if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ] || [ "$KSU" = "MIDORI" ]; then
   log "$ROOT_LABEL included from $ROOT_REPO@$ROOT_REF"
   install_ksu_direct "$ROOT_REPO" "$ROOT_REF"
   if susfs_included; then
+    # a fork's own SUSFS pin wins over the global one: its KernelSU side is written for one SUSFS version
+    [ -n "${ROOT_SUSFS_PIN:-}" ] && { log "$ROOT_LABEL uses its own SUSFS pin: $ROOT_SUSFS_PIN"; export SUSFS_COMMIT="$ROOT_SUSFS_PIN"; }
     clone_susfs
     ROOT_TREE="$(ksu_root_dir)"
     if ksu_tree_has_susfs "$ROOT_TREE"; then
@@ -237,6 +239,7 @@ if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ] || [ "$KSU" = "MIDORI" ]; then
     else
       (cd "$ROOT_TREE" && require_patch "$SUSFS_PATCHES/KernelSU/10_enable_susfs_for_ksu.patch")
     fi
+    susfs_api_check "$ROOT_TREE"
     apply_susfs_patches
   fi
   add_multi_managers

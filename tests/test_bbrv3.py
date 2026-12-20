@@ -95,6 +95,40 @@ class Bbrv3(unittest.TestCase):
         self.assertIn("rc=0 version=[adapted", r.stdout, r.stdout + r.stderr)
         self.assertEqual((self.tree / "net/ipv4/tcp_bbr.c").read_text().splitlines()[1], "new-b")
 
+    def test_the_log_lists_the_candidates_and_why_each_one_was_not_used(self):
+        self.make_tree("zzz"); self.bundled("a")
+        self.upstream({"common/bbrv3/part.patch": patch_text("zzz", complete=False),
+                       "common/bbrv3/bbrv3_6.1_lts.patch": patch_text("b"),
+                       "README.md": "not a patch"})
+        r = self.run_bash(branch="android14-6.1-lts")
+        out = r.stdout + r.stderr
+        self.assertIn("Backport candidates in", out)
+        self.assertIn("common/bbrv3/bbrv3_6.1_lts.patch", out)
+        self.assertIn("skipped common/bbrv3/part.patch: not a complete BBRv3 backport", out)
+        self.assertIn("skipped common/bbrv3/bbrv3_6.1_lts.patch: does not apply to this tree", out)
+        self.assertIn("FAILED", out)  # the failed hunk of the candidate that was complete but did not fit
+
+    def test_a_repository_without_any_bbr_patch_says_what_it_does_have(self):
+        self.make_tree("zzz"); self.bundled("a")
+        self.upstream({"common/ntsync/ntsync_base.patch": patch_text("b"), "docs/readme.md": "x"})
+        out = (lambda r: r.stdout + r.stderr)(self.run_bash())
+        self.assertIn("No *.patch with a bbrv3-like path", out)
+        self.assertIn("common", out)  # the top of the repository is listed so the layout is visible
+
+    def test_an_unrelated_patch_is_not_a_candidate_because_of_the_name_of_the_clone_directory(self):
+        # the clone directory is /tmp/bbrv3-backport; matching "bbrv3" against the whole path made every patch a candidate
+        self.make_tree("zzz"); self.bundled("a")
+        self.upstream({"common/ntsync/ntsync_base.patch": patch_text("b")})
+        out = (lambda r: r.stdout + r.stderr)(self.run_bash())
+        self.assertNotIn("ntsync_base.patch", out)
+        self.assertNotIn("Backport candidates in", out)
+
+    def test_the_bundled_patch_failure_names_the_hunk(self):
+        self.make_tree("zzz"); self.bundled("a")
+        out = (lambda r: r.stdout + r.stderr)(self.run_bash(url="none"))
+        self.assertIn("why bbrv3.patch does not apply", out)
+        self.assertIn("FAILED", out)
+
     def test_without_an_explicit_backport_url_nothing_replaces_the_bundled_patch(self):
         self.make_tree("b"); self.bundled("a")
         self.upstream({"common/bbrv3/bbrv3_6.1.patch": patch_text("b")})
