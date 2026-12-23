@@ -18,6 +18,7 @@ Environment (set by the workflow):
 Bot uploads are limited to 50 MB per file; bigger zips are skipped with a note.
 The token is passed to curl through stdin so it never shows up in a process list.
 """
+import functools
 import glob
 import html
 import json
@@ -28,6 +29,7 @@ import sys
 import time
 
 LIMIT = 49 * 1024 * 1024
+print = functools.partial(print, flush=True)  # so the CI log shows when each step happened
 E = os.environ.get
 TOKEN, CHAT, TOPIC = E("BOT_TOKEN", ""), E("CHAT_ID", ""), E("TOPIC_ID", "")
 ART = E("ARTIFACT_DIR", "release-artifacts")
@@ -345,52 +347,64 @@ def build_blocks(meta, zip_path, attach):
 
 # What the two tables of a message show. Kernels whose values are all equal share one message; the root solution,
 # SuSFS version and zip name are per file and are not part of the key.
-GROUP_KEYS = ("linux", "source_repo", "source_branch", "commit", "source_overridden", "provenance", "compiler", "toolchain",
-              "lto", "features", "feature_versions", "feature_repos", "feature_status", "skipped_optional")
+GROUP_KEYS = ("linux", "source_repo", "source_branch", "commit", "source_overridden", "provenance", "compiler", "toolchain", "lto",
+              "feature_status")
+LTO_ORDER = {"fullLTO": 0, "thinLTO": 1, "noneLTO": 2}
 
 
 def group_key(meta):
-    key = {k: meta.get(k) for k in GROUP_KEYS}
-    # A patch of one root solution (the KernelSU extras) that was skipped does not make the kernel a different kernel; BBRv3 does
-    key["skipped_optional"] = sorted({x for x in meta.get("skipped_optional") or [] if "bbrv3" in x})
-    return json.dumps(key, sort_keys=True, default=str)
+    return json.dumps({k: meta.get(k) for k in GROUP_KEYS}, sort_keys=True, default=str)
 
 
 def group_items(items):
-    """Group (zip_path, meta) pairs whose tables would be identical, in order of first appearance."""
-    groups, index = [], {}
-    for item in items:
-        key = group_key(item[1])
-        if key not in index:
-            index[key] = len(groups)
-            groups.append([])
-        groups[index[key]].append(item)
-    return groups
+    """One group per kernel and LTO mode (FullLTO, ThinLTO, NoLTO); inside a group, ordered by variant name."""
+    groups = {}
+    for item in sorted(items, key=lambda i: (i[1].get("variant") or os.path.basename(i[0])).replace("Compat+", "~")):
+        groups.setdefault(group_key(item[1]), []).append(item)
+    return sorted(groups.values(), key=lambda g: (g[0][1].get("linux", ""), LTO_ORDER.get(g[0][1].get("lto"), 3)))
 
 
 def attach_name(i):
     return f"kernelzip{i}"
 
 
+def variant_note(meta):
+    """What sets this file apart from the others under the same tables."""
+    variant, ft = meta.get("variant") or "", meta.get("features") or {}
+    notes = [n for n, on in (("Compat", "Compat+" in variant), ("NoDS", "NoDS" in variant or ft.get("droidspaces") is False),
+                             ("Multi-manager", "Multiple-Managers" in variant)) if on]
+    return ", ".join(notes)
+
+
 def build_group_blocks(items):
-    """One message for several zips of the same kernel: the tables once, the Release / CI / Commit row once, then for every
-    zip its root solution button followed by the file. A single zip keeps the layout of build_blocks."""
+    """One message for the zips of one kernel and LTO mode: the tables, the Release / CI / Commit row, then a collapsed
+    "Download" section with each file under its own root button."""
     if len(items) == 1:
         return build_blocks(items[0][1], items[0][0], "kernelzip")
     shared = dict(items[0][1])
-    shared["skipped_optional"] = sorted({x for _, m in items for x in m.get("skipped_optional") or []})  # the row shows every skip
+    shared["skipped_optional"] = sorted({x for _, m in items for x in m.get("skipped_optional") or []})
     base = build_blocks(shared, items[0][0], attach_name(0))
     blocks = [b for b in base if b["type"] == "table"]
-    links = [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
-    blocks += links
+    # a feature that is not the same for every file says so instead of showing the first file's value
+    for row in blocks[1]["cells"]:
+        label = row[0]["text"]
+        values = set()
+        for z, meta in items:
+            own = build_blocks(meta, z, "x")[1]["cells"]
+            values.update(json.dumps(r[1], sort_keys=True) for r in own if r[0]["text"] == label)
+        if label != "Skipped patches" and len(values) > 1:
+            row[1] = cell(chip("Varies by build"))
+    blocks += [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+    files = []
     for i, (z, meta) in enumerate(items):
         label, url = root_label(meta)
-        if label and url:
-            button = {"text": label, "url": url, "style": "primary"}
-        else:
-            button = {"text": meta.get("variant") or label or "Vanilla", "disabled": {}, "style": "primary"}
-        blocks.append({"type": "buttons", "buttons": [button], "align": "center"})
-        blocks.append({"type": "document", "document": {"type": "document", "media": f"attach://{attach_name(i)}"}})
+        label = label or "Vanilla"
+        note = variant_note(meta)
+        button = {"text": f"{label} ({note})" if note else label, "style": "primary"}
+        button.update({"url": url} if url else {"disabled": {}})
+        files.append({"type": "buttons", "buttons": [button], "align": "center"})
+        files.append({"type": "document", "document": {"type": "document", "media": f"attach://{attach_name(i)}"}})
+    blocks.append({"type": "details", "summary": "Download", "blocks": files})
     return blocks
 
 
@@ -442,17 +456,21 @@ def stage_uploads(zips, chat):
         return
     for i, z in enumerate(zips):
         if i:
-            time.sleep(3)  # stay under the per-chat rate limit
+            time.sleep(1)  # stay under the per-chat rate limit
         if z in STAGED:
             continue
         LAST_REPLY.clear()
-        ok, desc = call("sendDocument", {"chat_id": chat, "disable_notification": "true"}, ("document", z))
+        fields = {"chat_id": chat, "disable_notification": "true"}
+        if chat == common()["chat_id"]:
+            fields = common({"disable_notification": "true"})  # same topic as the real post, not General
+        ok, desc = call("sendDocument", fields, ("document", z))
         msg = LAST_REPLY.get("result") or {}
         file_id = (msg.get("document") or {}).get("file_id")
         if not (ok and file_id):
             print(f"::warning::could not pre-upload {os.path.basename(z)} ({desc})")
             continue
         STAGED[z] = file_id
+        print(f"{time.strftime('%H:%M:%S')} uploaded {os.path.basename(z)}")
         call("deleteMessage", {"chat_id": chat, "message_id": str(msg.get("message_id", ""))})
 
 
@@ -463,7 +481,7 @@ def send_rich_group(items, silent, styled=True):
         blocks = strip_styles(blocks)
     names = ["kernelzip"] if len(items) == 1 else [attach_name(i) for i in range(len(items))]
     media = {f"attach://{n}": STAGED[z] for n, (z, _) in zip(names, items) if z in STAGED}
-    for b in blocks:
+    for b in [x for top in blocks for x in [top, *(top.get("blocks") or [])]]:
         if b["type"] == "document":
             ref = b["document"]["media"]
             b["document"]["media"] = media.get(ref, ref)
@@ -518,6 +536,10 @@ def send_fallback(meta, zip_path, silent):
     return call("sendDocument", fields, ("document", zip_path))
 
 
+def total_size(paths):
+    return sum(os.path.getsize(p) for p in paths if os.path.exists(p))
+
+
 class Sender:
     """The posting of one set of kernels to one target. rich_ok and styled_ok are remembered across the groups of that target."""
 
@@ -537,6 +559,8 @@ class Sender:
 
     def post(self, group, silent):
         if self.rich_ok:
+            if len(group) > 1 and total_size([z for z, _ in group]) > LIMIT:
+                stage_uploads([z for z, _ in group], E("TELEGRAM_STAGE_CHAT", "").strip() or common()["chat_id"])
             ok, desc = self.rich(group, silent)
             if ok:
                 if len(group) > 1:

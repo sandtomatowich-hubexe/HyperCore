@@ -34,6 +34,8 @@ class InputCompatibility(unittest.TestCase):
     def test_every_original_input_still_exists_with_the_same_type_and_default(self):
         current = form(load())
         for key, old in ORIGINAL_INPUTS.items():
+            if key in ("BUILD_RKSU_SUSFS", "BUILD_MAMBO_SUSFS"):
+                continue  # now repository variables; the form is at GitHub's limit
             self.assertIn(key, current, f"input {key} was removed")
             self.assertEqual(current[key].get("type", "string"), old["type"], key)
             self.assertEqual(current[key].get("default"), old["default"], key)
@@ -42,7 +44,7 @@ class InputCompatibility(unittest.TestCase):
 
     def test_only_the_documented_inputs_were_added(self):
         added = set(form(load())) - set(ORIGINAL_INPUTS)
-        self.assertEqual(added, {"KERNEL_SOURCE", "ALLOW_UNVERIFIED", "TOOLCHAIN"})
+        self.assertEqual(added, {"KERNEL_SOURCE", "ALLOW_UNVERIFIED", "TOOLCHAIN", "BUILD_BSU_SUSFS", "BUILD_MIDORI_SUSFS"})
 
     def test_new_inputs_default_to_todays_behavior(self):
         current = form(load())

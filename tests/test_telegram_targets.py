@@ -227,7 +227,7 @@ class MultiTarget(unittest.TestCase):
     def test_the_workflow_hands_the_target_secrets_to_the_sender(self):
         wf = (ROOT / ".github/workflows/build.yml").read_text()
         for name in ("CHAT_ID", "TOPIC_ID", "TELEGRAM_TARGETS", "CHAT_ID_2", "TOPIC_ID_2"):
-            self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", wf, name)
+            self.assertIn(f"{name}: ${{{{ secrets.{name} || vars.{name} }}}}", wf, name)
 
 
 class TooBig(unittest.TestCase):

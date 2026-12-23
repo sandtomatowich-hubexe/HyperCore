@@ -26,7 +26,7 @@ class PreUpload(unittest.TestCase):
         with mock.patch.object(t, "call", call), mock.patch.object(t.time, "sleep"), mock.patch.dict(t.STAGED, clear=True):
             t.Sender().post(items, False)
         self.assertEqual(len(rich), 1)
-        media = [b["document"]["media"] for b in rich[0] if b["type"] == "document"]
+        media = [b["document"]["media"] for b in rich[0][-1]["blocks"] if b["type"] == "document"]
         self.assertEqual(media, [f"ID-z{i}.zip" for i in range(4)])
 
 

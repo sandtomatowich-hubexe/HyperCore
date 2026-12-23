@@ -89,7 +89,7 @@ on:
         default: true
 
       BUILD_KSU_SUSFS:
-        description: "Root · KernelSU + BakaSU + SUSFS"
+        description: "Root · KernelSU + SUSFS"
         type: boolean
         default: true
 
@@ -113,13 +113,13 @@ on:
         type: boolean
         default: false
 
-      BUILD_RKSU_SUSFS:
-        description: "Root · RKSU + SUSFS"
+      BUILD_BSU_SUSFS:
+        description: "Root · BakaSU + SUSFS"
         type: boolean
-        default: false
+        default: true
 
-      BUILD_MAMBO_SUSFS:
-        description: "Root · MamboSU + SUSFS"
+      BUILD_MIDORI_SUSFS:
+        description: "Root · MidoriSU + SUSFS (not building yet)"
         type: boolean
         default: false
 
@@ -288,14 +288,15 @@ jobs:
           BUILD_VANILLA: ${{ github.event.inputs.BUILD_VANILLA }}
           BUILD_KSU: ${{ github.event.inputs.BUILD_KSU }}
           BUILD_KSU_SUSFS: ${{ github.event.inputs.BUILD_KSU_SUSFS }}
+          BUILD_BSU_SUSFS: ${{ github.event.inputs.BUILD_BSU_SUSFS }}
           BUILD_KSUN_SUSFS: ${{ github.event.inputs.BUILD_KSUN_SUSFS }}
           BUILD_FINA_SUSFS: ${{ github.event.inputs.BUILD_FINA_SUSFS }}
           BUILD_SKSU_SUSFS: ${{ github.event.inputs.BUILD_SKSU_SUSFS }}
           BUILD_KOWSU: ${{ github.event.inputs.BUILD_KOWSU }}
-          BUILD_RKSU_SUSFS: ${{ github.event.inputs.BUILD_RKSU_SUSFS }}
-          BUILD_MAMBO_SUSFS: ${{ github.event.inputs.BUILD_MAMBO_SUSFS }}
-          # MidoriSU has no checkbox (the form is at GitHub's limit of 25 inputs): `kernel-all`, or this repository variable
-          BUILD_MIDORI_SUSFS: ${{ vars.BUILD_MIDORI_SUSFS }}
+          BUILD_RKSU_SUSFS: ${{ vars.BUILD_RKSU_SUSFS }}
+          BUILD_MAMBO_SUSFS: ${{ vars.BUILD_MAMBO_SUSFS }}
+          # RKSU and MamboSU have no checkbox: repository variables. Their manager signatures stay in multi-manager builds.
+          BUILD_MIDORI_SUSFS: ${{ github.event.inputs.BUILD_MIDORI_SUSFS }}
           # TODO=kernel-all builds every variant, whatever the variant checkboxes say
           BUILD_ALL: ${{ github.event.inputs.TODO == 'kernel-all' }}
         run: |
@@ -581,26 +582,26 @@ jobs:
         if: ${{ always() && env.TG_BOT_TOKEN != '' }}
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
-          TOPIC_ID: ${{ secrets.TOPIC_ID }}
-          TELEGRAM_TARGETS: ${{ secrets.TELEGRAM_TARGETS }}
-          TELEGRAM_STAGE_CHAT: ${{ secrets.TELEGRAM_STAGE_CHAT }}
-          CHAT_ID_2: ${{ secrets.CHAT_ID_2 }}
-          TOPIC_ID_2: ${{ secrets.TOPIC_ID_2 }}
-          CHAT_ID_3: ${{ secrets.CHAT_ID_3 }}
-          TOPIC_ID_3: ${{ secrets.TOPIC_ID_3 }}
-          CHAT_ID_4: ${{ secrets.CHAT_ID_4 }}
-          TOPIC_ID_4: ${{ secrets.TOPIC_ID_4 }}
-          CHAT_ID_5: ${{ secrets.CHAT_ID_5 }}
-          TOPIC_ID_5: ${{ secrets.TOPIC_ID_5 }}
-          CHAT_ID_6: ${{ secrets.CHAT_ID_6 }}
-          TOPIC_ID_6: ${{ secrets.TOPIC_ID_6 }}
-          CHAT_ID_7: ${{ secrets.CHAT_ID_7 }}
-          TOPIC_ID_7: ${{ secrets.TOPIC_ID_7 }}
-          CHAT_ID_8: ${{ secrets.CHAT_ID_8 }}
-          TOPIC_ID_8: ${{ secrets.TOPIC_ID_8 }}
-          CHAT_ID_9: ${{ secrets.CHAT_ID_9 }}
-          TOPIC_ID_9: ${{ secrets.TOPIC_ID_9 }}
+          CHAT_ID: ${{ secrets.CHAT_ID || vars.CHAT_ID }}
+          TOPIC_ID: ${{ secrets.TOPIC_ID || vars.TOPIC_ID }}
+          TELEGRAM_TARGETS: ${{ secrets.TELEGRAM_TARGETS || vars.TELEGRAM_TARGETS }}
+          TELEGRAM_STAGE_CHAT: ${{ secrets.TELEGRAM_STAGE_CHAT || vars.TELEGRAM_STAGE_CHAT }}
+          CHAT_ID_2: ${{ secrets.CHAT_ID_2 || vars.CHAT_ID_2 }}
+          TOPIC_ID_2: ${{ secrets.TOPIC_ID_2 || vars.TOPIC_ID_2 }}
+          CHAT_ID_3: ${{ secrets.CHAT_ID_3 || vars.CHAT_ID_3 }}
+          TOPIC_ID_3: ${{ secrets.TOPIC_ID_3 || vars.TOPIC_ID_3 }}
+          CHAT_ID_4: ${{ secrets.CHAT_ID_4 || vars.CHAT_ID_4 }}
+          TOPIC_ID_4: ${{ secrets.TOPIC_ID_4 || vars.TOPIC_ID_4 }}
+          CHAT_ID_5: ${{ secrets.CHAT_ID_5 || vars.CHAT_ID_5 }}
+          TOPIC_ID_5: ${{ secrets.TOPIC_ID_5 || vars.TOPIC_ID_5 }}
+          CHAT_ID_6: ${{ secrets.CHAT_ID_6 || vars.CHAT_ID_6 }}
+          TOPIC_ID_6: ${{ secrets.TOPIC_ID_6 || vars.TOPIC_ID_6 }}
+          CHAT_ID_7: ${{ secrets.CHAT_ID_7 || vars.CHAT_ID_7 }}
+          TOPIC_ID_7: ${{ secrets.TOPIC_ID_7 || vars.TOPIC_ID_7 }}
+          CHAT_ID_8: ${{ secrets.CHAT_ID_8 || vars.CHAT_ID_8 }}
+          TOPIC_ID_8: ${{ secrets.TOPIC_ID_8 || vars.TOPIC_ID_8 }}
+          CHAT_ID_9: ${{ secrets.CHAT_ID_9 || vars.CHAT_ID_9 }}
+          TOPIC_ID_9: ${{ secrets.TOPIC_ID_9 || vars.TOPIC_ID_9 }}
           BUILD_RESULT: ${{ needs.build.result }}
           RELEASE_NAME: ${{ env.RELEASE_NAME }}
           RELEASE_URL: ${{ steps.sums.outputs.has_zips == 'true' && format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, env.RELEASE) || '' }}

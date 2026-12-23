@@ -199,7 +199,8 @@ works.
    | `BBRV3_BACKPORT_URL` | Patch repository searched for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply. Default `https://github.com/WildKernels/kernel_patches`; `none` turns the search off. See [Optional patches](#optional-patches) |
    | `RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` | Optional. Override the repository or branch of RKSU (default `rsuntk/KernelSU`) and MamboSU (default `hzzmonetvn/MamboSU`). Without `_REF` the branch is looked up in the repository; a `_REF` that does not exist stops the build and lists the branches that do. Empty means the default |
    | `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST`, `HYPERCORE_KMI_GENERATION`, `HYPERCORE_COMMUNITY_URL` | Override the matching field of `build-identity.json`. See [Kernel identity](#kernel-identity) |
-   | `BUILD_MIDORI_SUSFS`, `MIDORISU_REPO`, `MIDORISU_REF` | MidoriSU (`midori01/KernelSU`) with SUSFS has no checkbox, because the form is at GitHub's limit of 25 inputs. It is built by `TODO=kernel-all`, or on every run when the variable `BUILD_MIDORI_SUSFS` is `true`. The other two override its repository and branch like RKSU's |
+   | `MIDORISU_REPO`, `MIDORISU_REF` | Override the MidoriSU repository and branch (default `midori01/KernelSU`) |
+   | `BUILD_RKSU_SUSFS`, `BUILD_MAMBO_SUSFS` | `true` adds RKSU or MamboSU to a run. Both **do not build currently**. Their manager apps are still handled by multi-manager builds |
    | `MM_RELEASE_SIGNATURES` | `false` keeps the fixed manager list of the multiple-managers patch and does not read the managers' releases. See [All managers](#all-managers) |
    | `HYPERCORE_TIMESTAMP_POLICY`, `HYPERCORE_TIMESTAMP` | Kernel build timestamp policy and, for the `reproducible` policy, its fixed time. See [Build timestamp](#build-timestamp) |
    | `SUSFS_COMMIT` | Pin susfs4ksu to one commit for every variant (default: the branch tip) |
@@ -207,7 +208,7 @@ works.
    | `ALLOW_SKIPPED_PATCHES` | `true` lets an exact-version build continue when a required patch does not apply. It has no effect on optional patches, see [Optional patches](#optional-patches) |
    | `BSU_ALLOW_SUSFS_MISMATCH` | `true` removes BakaSU's own SUSFS version guard. Off by default, because it can produce a kernel that builds but misbehaves |
 
-4. Optional repository secrets for Telegram: `BOT_TOKEN`, `CHAT_ID`, `TOPIC_ID`, and for more chats `TELEGRAM_TARGETS` or `CHAT_ID_2`/`TOPIC_ID_2`... See [Telegram releases](#telegram-releases).
+4. Optional repository secrets or variables for Telegram: `BOT_TOKEN`, `CHAT_ID`, `TOPIC_ID`, and for more chats `TELEGRAM_TARGETS` or `CHAT_ID_2`/`TOPIC_ID_2`... See [Telegram releases](#telegram-releases).
 5. Actions, **Kernel Builder**, Run workflow. Choose your options and wait. The first test run, with seven 6.1 variants
    building in parallel, took about 33 minutes.
 6. Download the zips from the run artifacts, the Release, or the Pages site.
@@ -220,7 +221,7 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 
 | Group | Input | Default | What it does |
 |---|---|---|---|
-| Run | `TODO` | `kernel` | `kernel` builds the ticked variants; `kernel-all` builds **every** variant of the chosen line (same patches, whatever the checkboxes say), so that all of them come out of one run and are posted together in one Telegram message; `defconfig` exports the generated defconfig instead of building a kernel |
+| Run | `TODO` | `kernel` | `kernel` builds the ticked variants; `kernel-all` builds every working variant of the chosen line in parallel, whatever the checkboxes say (RKSU, MamboSU and MidoriSU are on hold); `defconfig` exports the generated defconfig instead of building a kernel |
 | Run | `TEST` | `no` | `yes` skips the compile and produces placeholder zips, to test the pipeline |
 | Run | `CLEAN_LTO_CACHE` | on | Clears the ThinLTO cache to avoid a known `.config` bug |
 | Kernel | `KERNEL_VERSION` | `6.1` | Kernel line: `6.1`, `5.10`, `5.15`, `6.6`, `6.12` or `All` |
@@ -231,13 +232,13 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 | Kernel | `TOOLCHAIN` | `neutron` | The compiler: `neutron` (Neutron clang, the latest build) or `aosp` (the Android clang of the kernel line, pinned to an AOSP tag). See [Toolchain](#toolchain) |
 | Root | `BUILD_VANILLA` | on | Vanilla and Vanilla+NoLTO |
 | Root | `BUILD_KSU` | on | KernelSU without SUSFS |
-| Root | `BUILD_KSU_SUSFS` | on | KernelSU and BakaSU with SUSFS, standard, Compat and NoDS |
+| Root | `BUILD_KSU_SUSFS` | on | KernelSU with SUSFS, standard, Compat and NoDS |
+| Root | `BUILD_BSU_SUSFS` | on | BakaSU with SUSFS, standard, Compat and NoDS. Independent of KernelSU |
+| Root | `BUILD_MIDORI_SUSFS` | off | MidoriSU with SUSFS. **Does not build currently**; `kernel-all` skips it |
 | Root | `BUILD_KSUN_SUSFS` | off | KernelSU-Next with SUSFS |
 | Root | `BUILD_SKSU_SUSFS` | off | SukiSU (`builtin` branch) with SUSFS |
 | Root | `BUILD_FINA_SUSFS` | off | FinaSU with SUSFS |
 | Root | `BUILD_KOWSU` | off | KowSU. Its integration does not support SUSFS, so it is a standalone variant |
-| Root | `BUILD_RKSU_SUSFS` | off | RKSU (`rsuntk/KernelSU`) with SUSFS. The branch is looked up in the repository (`susfs-rksu-master` if it has one, else `master`); SUSFS is applied when the tree does not carry it. The `RKSU_REPO` and `RKSU_REF` variables are optional overrides |
-| Root | `BUILD_MAMBO_SUSFS` | off | MamboSU (`hzzmonetvn/MamboSU`) with SUSFS, branch looked up the same way. The `MAMBOSU_REPO` and `MAMBOSU_REF` variables are optional overrides |
 | Root | `MM` | on | All managers: the kernel also accepts the manager apps of the other KernelSU forks (see [All managers](#all-managers)) |
 | Feature | `DROIDSPACES` | on | DroidSpaces container support. When off, the NoDS variants are not built, because they would be identical |
 | Feature | `NH` | on | NetHunter support |
@@ -450,15 +451,15 @@ that is not listed, are applied only after the dry run passes and are counted in
 
 ## Telegram releases
 
-When a run finishes, your bot posts every kernel as its own message.
+When a run finishes, your bot posts one message per kernel version and LTO mode (FullLTO, then ThinLTO, then NoLTO).
 
 **What a message contains**
 
 - a table with the kernel version, a link to the kernel source and branch, the toolchain, and the LTO mode;
-- When several kernels have identical tables (same kernel, source, toolchain, LTO and feature results), they are posted as
-  **one message**: the tables once, then each root solution button followed by its zip. Kernels that differ (for example the
-  NoLTO ones, or builds without DroidSpaces) get a message of their own. The first message notifies; the others are silent. If
-  Telegram explicitly refuses a combined message, each kernel is sent as its own rich message instead.
+- Kernels with the same source, toolchain, LTO and patch results share **one message**: the tables once, then a collapsed
+  **Download** section where each zip sits under its root button, labelled Compat, NoDS or Multi-manager where that applies.
+  A feature that differs between the files reads "Varies by build". The first message notifies; the others are silent. If
+  Telegram explicitly refuses a combined message, each kernel is sent separately.
 - A **Builder** row links to the repository that builds and publishes the kernel (this one). The Source, Branch and Commit rows
   keep showing where the kernel tree itself comes from.
 - a second table with the feature switches: Mountless Engine (NoMount), Droidspaces, Re:Kernel, NTSync, Baseband Guard,
@@ -501,142 +502,11 @@ The same target twice counts once, and the same chat with another topic is anoth
 thread number is reported by its position (never its value) and ignored. The log names a target by the last four characters of its
 chat id, never the whole id. If any target fails, the step ends red and says which, after every other target has been served.
 
-**Big posts.** All kernels with identical tables go in one message, but one request cannot carry unlimited zips. When Telegram
-answers "Request Entity Too Large" (nothing was posted), the group is split in halves, recursively, until each part is accepted;
-the first part notifies and the rest are silent. Rich messages stay rich.
+**Forum topics.** The topic id goes with its own chat: if the group is `CHAT_ID_2`, the topic is `TOPIC_ID_2`. Without
+it, posts land in General. `CHAT_ID`, `TOPIC_ID` and the other target settings may be secrets or variables.
 
-## Troubleshooting
+**Big posts and the stage chat.** One request cannot carry many zips. For a large group the bot first uploads each zip on
+its own, deletes that temporary message, and then posts one message that refers to the uploaded files. `TELEGRAM_STAGE_CHAT`
+(optional) is where the temporary uploads go, for example your private chat with the bot, so subscribers never see them.
+It receives no releases. Without it the target chat is used. If uploading fails, the group is split into smaller messages.
 
-| Problem | What to try |
-|---|---|
-| Bootloop after flashing | Flash a `Compat` build, or restore the stock `boot.img` |
-| Manager says "not installed" | The manager must match the variant (FinaSU needs its own manager, BakaSU its own, and so on) |
-| `has no branch/tag 'x'` | That branch does not exist on the fork. Set `BSU_REF`, `KSUN_REF`, `KSUN_REPO` or `FINA_REF` |
-| `duplicate symbol: my_...` or `undefined symbol: my_...` while linking BakaSU | The SUSFS hooks are classified from the real source at build time, so this should not happen any more. If it does, send the `BakaSU SUSFS hook check` table from the job summary |
-| `BakaSU blocks this SUSFS revision` | BakaSU's maintainers refuse SUSFS revisions they have not caught up with. Pin `SUSFS_COMMIT` to a revision that works, or pin `BSU_REF` |
-| `Committer identity unknown` / `empty ident name ... not allowed` while applying patches | A patch step needs to create a git commit and git has no identity. The build now sets one itself (`ensure_git_identity`). If you still see it, the script that failed was run outside `build.sh` |
-| `latest-lts means Linux X on the 6.1 line, but the selected source does not have it` | The source has not merged that upstream release yet. Pin a version the error lists, or wait for the source to catch up |
-| `Could not read the kernel.org release list` | `latest-*` needs kernel.org. Pin an exact version or commit to build without it |
-| `... is below/above the lowest/highest version ... supports` | The source declares a supported range in `sources.json` and the version is outside it |
-| `... is unsupported for duchamp: ...` | That kernel line has no source that supports the device. See the compatibility table in [SOURCES.md](SOURCES.md) |
-| `Selecting a source that is not verified needs ALLOW_UNVERIFIED=true` | You named a source that nobody has verified for the device. Turn `ALLOW_UNVERIFIED` on if you accept that |
-| `Unknown kernel source '...'. Did you mean ...` | `KERNEL_SOURCE` must be an id listed in `sources.json` for the selected line |
-| `Commit '...' does not exist in the history of ...` | The commit is not on the selected source branch, or the SHA is wrong. The message shows the Linux version of the branch tip |
-| `sources.json: ...` | The registry is invalid. Each message names the exact field. Run `python3 py/sources.py validate` |
-| `X does not exist on ... Nearest versions` | That Linux release is not in the branch history. Use one of the versions named in the message |
-| `belongs to the 6.1 line, but the selected kernel base is 5.10` | The exact version and `KERNEL_VERSION` must be the same line |
-| `patches above do not apply to it` | The exact release is too old or too new for the patch set. Pin `SUSFS_COMMIT`, choose another release, or set `ALLOW_SKIPPED_PATCHES=true` |
-| `does not apply` for a patch | An upstream fork changed. Open the failed job: the message names the patch and the step |
-| `LZ4KD needs ... does not exist` | SukiSU_patch has no zram patches for that kernel line. Turn `LZ4KD` off for that line |
-| `No ZIP artifacts were produced` warning in the release job | Every build failed, so no release is created. Fix the build errors first |
-| `Can't open file ... py/<name>.py` | A helper script is referenced but missing from the repository. The **Validate** workflow now reports this on every push |
-| Full LTO job is cancelled or runs out of memory | Use `thinLTO` |
-| Pages deploy fails | Set the Pages source to **GitHub Actions** in the repository settings, then re-run **Deploy site** |
-| Telegram step fails | Check that the bot is an admin of the channel and that `CHAT_ID` is correct |
-
-Every build job uploads its build log and any rejected patches as artifacts. That is the first place to look. The
-failing step in the job page shows a one-line error.
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `.github/workflows/` | `build.yml` (kernel builder), `pages.yml` (site), `validate.yml` (sanity checks) |
-| `.github/scripts/` | Release notes, Telegram bot and workflow validators |
-| `build.sh`, `functions.sh`, `functions-extra.sh` | Build logic |
-| `configs/` | Kernel config fragments |
-| `kernel-patches/`, `patches/` | Kernel and root-fork patches |
-| `zram/` | Upgraded LZ4 library and NEON decompressor used by the LZ4KD option |
-| `sources.json`, `SOURCES.md` | The kernel source registry and its documentation |
-| `toolchains.json`, `py/toolchain.py` | The compilers the `TOOLCHAIN` input can select, and their validator |
-| `build-timestamp.json`, `py/build_timestamp.py` | The kernel build timestamp policy, its resolver and the check of the built kernel |
-| `build-identity.json`, `py/identity.py`, `scripts/anykernel/brand.py` | The kernel's release, builder, driver name and installer banner |
-| `managers.json`, `scripts/managers/collect_signatures.py` | The root managers: Telegram channels and the all-managers signatures |
-| `patch-compat.json`, `PATCH_ORIGINS.md`, `.github/scripts/patch_compat.py` | Where each patch comes from and which kernels it is known for |
-| `PROBE.md`, `py/module_probe.py` | The read-only compatibility probe: how a release string interacts with module loading |
-| `MANAGED_SOURCES.md` | Requirements for moving to a HyperCore-managed source (documentation only, nothing created) |
-| `py/` | Build matrix, source registry (`sources.py`), exact-version helpers and KMI helpers |
-| `tests/` | Registry, gate, pin, workflow and backward-compatibility tests (`bash tests/run_all.sh`) |
-| `scripts/finasu/` | FinaSU manager certificate helper |
-| `modules/WirelessKSU/` | Realtek USB Wi-Fi drivers for NetHunter |
-| `site/` | The GitHub Pages site |
-
-## FAQ
-
-**Can I build for a different device?** Yes, if it runs a GKI kernel. Set `KERNEL_REPO` to your device's kernel source
-and pick the matching `KERNEL_VERSION`. The kernel source branch is set in the workflow.
-
-**Do I have to enable every option?** No. The defaults give a sensible set. Options marked off in the table above are
-experimental or niche.
-
-**Why are there Compat builds?** LTO and some config options can stop a kernel from booting on certain devices. Compat
-builds drop LTO and add extra options so they boot more widely, at the cost of some performance.
-
-**Why do some builds fail while others pass?** Each variant pulls different upstream code. A failure in one fork does not
-affect the others, and the error message names the cause.
-
-**Can I use my own AnyKernel3?** Yes. Set the `ANYKERNEL_REPO` variable.
-
-## Credits
-
-HyperCore stands on a lot of other people's work. Thank you to all of them.
-
-**Build pipeline**
-
-- [GKID-Kernels](https://github.com/ahmed-alnassif/GKID-Kernels) by Ahmed Al-Nassif: the workflow, build scripts,
-  configs, kernel patches, WirelessKSU module and release tooling this repository started from. Also the device kernel
-  source ([GKI-Duchamp-6.1](https://github.com/ahmed-alnassif/GKI-Duchamp-6.1)) and the AnyKernel3 config it uses.
-- [GKI_KernelSU_SUSFS](https://github.com/WildKernels/GKI_KernelSU_SUSFS) by WildKernels and
-  [GKI_KernelSU_SUSFS](https://github.com/zzh20188/GKI_KernelSU_SUSFS) by zzh20188: KernelSU-Next, BakaSU and FinaSU
-  integration approaches, SUSFS compatibility fixes.
-- [AnyKernel3](https://github.com/LingLuo17/AnyKernel3) by LingLuo17: FinaSU in-tree integration and manager
-  certificate handling, Re:Kernel integration steps, and the upgraded LZ4 and NEON files in `zram/`.
-- [SukiSU_patch](https://github.com/ShirkNeko/SukiSU_patch) by ShirkNeko: LZ4K, LZ4KD and LZ4K_OPLUS zram sources and patches.
-
-**Root and hiding**
-
-- [KernelSU](https://github.com/tiann/KernelSU) by tiann and its forks:
-  [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) (with pershoot's
-  [SUSFS fork](https://github.com/pershoot/KernelSU-Next)), [BakaSU](https://github.com/Baka-SU/BakaSU) and
-  [FinaSU](https://github.com/LyraVoid/FinaSU)
-- [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) by simonpunk
-
-**Kernel features**
-
-- [Baseband Guard](https://github.com/vc-teahouse/Baseband-guard) by vc-teahouse
-- [NoMount](https://github.com/maxsteeel/nomount) by maxsteeel
-- [NTSync patches](https://github.com/WildKernels/kernel_patches) by WildKernels
-- [DroidSpaces](https://github.com/ravindu644/Droidspaces-OSS) by ravindu644
-- [Re-Kernel](https://github.com/Sakion-Team/Re-Kernel) by Sakion-Team
-
-**Toolchain**
-
-- [AnyKernel3](https://github.com/osm0sis/AnyKernel3) by osm0sis
-- [Neutron Clang](https://github.com/Neutron-Toolchains) by Neutron-Toolchains
-- The Android Common Kernel by Google and the Linux kernel community
-
-The full list, with what each project is used for, is in [CREDITS.md](CREDITS.md). If you maintain one of these projects
-and want the credit changed, please open an issue.
-
-**License.** HyperCore is derived from GKID-Kernels and is licensed under **GPL-3.0**, with the original copyright and
-authorship notices kept. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for what changed.
-
-## Star history
-
-<a href="https://www.star-history.com/#sandtomatowich-hubexe/HyperCore&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=sandtomatowich-hubexe/HyperCore&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=sandtomatowich-hubexe/HyperCore&type=Date" />
-    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=sandtomatowich-hubexe/HyperCore&type=Date" />
-  </picture>
-</a>
-
-## Disclaimer
-
-Flashing a custom kernel can bootloop or brick your device and can break features that depend on a stock kernel. Back up
-your boot image and your data first, and make sure you understand how to restore them. These builds come with no
-warranty. You flash them at your own risk.
-
-### Root implementation variants
-
-The workflow can optionally build SukiSU (`builtin` branch) with SUSFS and KowSU as a standalone root variant. KowSU is deliberately kept separate because its current integration does not support SUSFS. RKSU and MamboSU are exposed as opt-in SUSFS variants; set the repository variables `RKSU_REPO` / `MAMBOSU_REPO` to the exact `owner/repository` and, if needed, `RKSU_REF` / `MAMBOSU_REF` to the desired branch before enabling them. These two integrations require a successful full kernel build to confirm compatibility with the selected upstream revision.

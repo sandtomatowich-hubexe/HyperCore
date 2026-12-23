@@ -266,6 +266,11 @@ class BuildAll(unittest.TestCase):
         for held in ("RKSU", "MamboSU", "MidoriSU"):
             self.assertFalse(any(held in n for n in names), held)
 
+    def test_bakasu_and_kernelsu_are_separate_choices(self):
+        ksu = [e["KSU"] for e in self.matrix(BUILD_KSU_SUSFS="true")]
+        bsu = [e["KSU"] for e in self.matrix(BUILD_BSU_SUSFS="true")]
+        self.assertEqual((set(ksu), set(bsu)), ({"KSU"}, {"BSU"}))
+
     def test_without_it_only_the_ticked_variants_are_built(self):
         names = [e["name"] for e in self.matrix(BUILD_KSU="true")]
         self.assertTrue(all("KSU" in n for n in names), names)

@@ -355,14 +355,15 @@ class Grouping(unittest.TestCase):
         self.assertEqual(len(rich), 2)  # the three alike, and the NoLTO one on its own
         first = json.loads(rich[0][1]["rich_message"])["blocks"]
         self.assertEqual([b["type"] for b in first].count("table"), 2)  # tables once for the whole group
-        self.assertEqual([b["type"] for b in first].count("document"), 3)
+        self.assertEqual([b["type"] for b in first[-1]["blocks"]].count("document"), 3)
         self.assertEqual(len(rich[0][2]), 3)
         self.assertEqual([name for name, _ in rich[0][2]], ["kernelzip0", "kernelzip1", "kernelzip2"])
 
     def test_each_zip_sits_under_its_own_root_button(self):
         _, sent = self.run_main(self.specs())
         blocks = json.loads([s for s in sent if s[0] == "sendRichMessage"][0][1]["rich_message"])["blocks"]
-        body = [b for b in blocks if b["type"] in ("buttons", "document")]
+        self.assertEqual((blocks[-1]["type"], blocks[-1]["summary"]), ("details", "Download"))
+        body = blocks[-1]["blocks"]
         self.assertEqual([b["type"] for b in body], ["buttons", "document"] * 3)
         self.assertTrue(body[0]["buttons"][0]["text"].startswith("KernelSU v1"))
         self.assertTrue(body[2]["buttons"][0]["text"].startswith("KernelSU-Next v1"))
