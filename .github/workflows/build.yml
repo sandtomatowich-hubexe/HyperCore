@@ -584,6 +584,7 @@ jobs:
           CHAT_ID: ${{ secrets.CHAT_ID }}
           TOPIC_ID: ${{ secrets.TOPIC_ID }}
           TELEGRAM_TARGETS: ${{ secrets.TELEGRAM_TARGETS }}
+          TELEGRAM_STAGE_CHAT: ${{ secrets.TELEGRAM_STAGE_CHAT }}
           CHAT_ID_2: ${{ secrets.CHAT_ID_2 }}
           TOPIC_ID_2: ${{ secrets.TOPIC_ID_2 }}
           CHAT_ID_3: ${{ secrets.CHAT_ID_3 }}

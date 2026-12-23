@@ -260,9 +260,11 @@ class BuildAll(unittest.TestCase):
 
     def test_kernel_all_builds_every_variant_whatever_the_checkboxes_say(self):
         names = [e["name"] for e in self.matrix(BUILD_ALL="true")]
-        for fragment in ("Vanilla", "KSU+SUSFS", "BSU+SUSFS", "KSUN", "FINA", "SukiSU", "KowSU", "RKSU", "MamboSU", "MidoriSU"):
+        for fragment in ("Vanilla", "KSU+SUSFS", "BSU+SUSFS", "KSUN", "FINA", "SukiSU", "KowSU"):
             self.assertTrue(any(fragment in n for n in names), fragment)
         self.assertGreater(len(names), 15)
+        for held in ("RKSU", "MamboSU", "MidoriSU"):
+            self.assertFalse(any(held in n for n in names), held)
 
     def test_without_it_only_the_ticked_variants_are_built(self):
         names = [e["name"] for e in self.matrix(BUILD_KSU="true")]

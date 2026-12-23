@@ -34,6 +34,9 @@ ART = E("ARTIFACT_DIR", "release-artifacts")
 ZIP = re.compile(r"^([^-]+)-(.+)-(v\d{2}\.\d{2}\.\d{2}(?:-r\d+)?)-(\d+\.\d+\.\d+)\.zip$")
 
 
+LAST_REPLY = {}  # the latest Bot API answer
+
+
 def call(method, fields, upload=None):
     """POST to the Bot API. Returns (ok, description)."""
     cmd = ["curl", "-sS", "--max-time", "900", "-K", "-"]
@@ -49,6 +52,8 @@ def call(method, fields, upload=None):
         res = json.loads(out.stdout)
     except ValueError:
         return False, f"no JSON reply ({out.stderr.strip()[:200]})"
+    LAST_REPLY.clear()
+    LAST_REPLY.update(res)
     return bool(res.get("ok")), res.get("description", "")
 
 
@@ -426,18 +431,48 @@ def is_too_large(desc):
     return "request entity too large" in d or "payload too large" in d
 
 
+STAGED = {}  # zip path -> Telegram file_id
+
+
+def stage_uploads(zips, chat):
+    """Upload each zip on its own and keep its file_id, so that one grouped message can carry many files without one huge
+    request (Telegram answers 413 to that). The temporary message is deleted. If this does not work the group is split.
+    TELEGRAM_PRE_UPLOAD=false turns it off."""
+    if (E("TELEGRAM_PRE_UPLOAD") or "").lower() == "false":
+        return
+    for i, z in enumerate(zips):
+        if i:
+            time.sleep(3)  # stay under the per-chat rate limit
+        if z in STAGED:
+            continue
+        LAST_REPLY.clear()
+        ok, desc = call("sendDocument", {"chat_id": chat, "disable_notification": "true"}, ("document", z))
+        msg = LAST_REPLY.get("result") or {}
+        file_id = (msg.get("document") or {}).get("file_id")
+        if not (ok and file_id):
+            print(f"::warning::could not pre-upload {os.path.basename(z)} ({desc})")
+            continue
+        STAGED[z] = file_id
+        call("deleteMessage", {"chat_id": chat, "message_id": str(msg.get("message_id", ""))})
+
+
 def send_rich_group(items, silent, styled=True):
     """Send (zip_path, meta) pairs of one kernel as a single rich message."""
     blocks = build_group_blocks(items)
     if not styled:
         blocks = strip_styles(blocks)
+    names = ["kernelzip"] if len(items) == 1 else [attach_name(i) for i in range(len(items))]
+    media = {f"attach://{n}": STAGED[z] for n, (z, _) in zip(names, items) if z in STAGED}
+    for b in blocks:
+        if b["type"] == "document":
+            ref = b["document"]["media"]
+            b["document"]["media"] = media.get(ref, ref)
+    uploads = [(n, z) for n, (z, _) in zip(names, items) if z not in STAGED]
     fields = common({"rich_message": json.dumps({"blocks": blocks, "skip_entity_detection": True}),
                      "disable_notification": "true" if silent else "false"})
-    if len(items) == 1:
-        uploads = ("kernelzip", items[0][0])
-    else:
-        uploads = [(attach_name(i), z) for i, (z, _) in enumerate(items)]
-    return call("sendRichMessage", fields, uploads)
+    if len(items) == 1 and uploads:
+        uploads = uploads[0]
+    return call("sendRichMessage", fields, uploads or None)
 
 
 def send_rich(meta, zip_path, silent, styled=True):
@@ -507,6 +542,15 @@ class Sender:
                 if len(group) > 1:
                     print(f"Posted {len(group)} kernels in one message ({os.path.basename(group[0][0])} and others)")
                 return
+            if len(group) > 1 and is_too_large(desc):
+                # Nothing was posted. Upload the zips one by one, then send the same message with their file_ids
+                zips = [z for z, _ in group]
+                stage_uploads(zips, E("TELEGRAM_STAGE_CHAT", "").strip() or common()["chat_id"])
+                if all(z in STAGED for z in zips):
+                    ok, desc = self.rich(group, silent)
+                    if ok:
+                        print(f"Posted {len(group)} kernels in one message (pre-uploaded files)")
+                        return
             if len(group) > 1 and is_too_large(desc):
                 # One request cannot carry that many zips: nothing was posted, so send the two halves, each as its own message
                 mid = (len(group) + 1) // 2

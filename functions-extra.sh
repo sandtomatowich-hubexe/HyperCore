@@ -271,10 +271,10 @@ susfs_api_check() {
         return 0
     fi
     for name in $(grep -rhoE 'CMD_SUSFS_[A-Z0-9_]+' "$root/kernel" 2>/dev/null | sort -u); do
-        printf '%s' "$defs" | grep -qw -- "$name" || missing+="$name "
+        grep -qw -- "$name" <<<"$defs" || missing+="$name "
     done
     for name in $(grep -rhoE '\bsusfs_[a-z0-9_]+\(' "$root/kernel" 2>/dev/null | tr -d '(' | sort -u); do
-        printf '%s' "$defs" | grep -qw -- "$name" && continue
+        grep -qw -- "$name" <<<"$defs" && continue
         grep -rqE "^[A-Za-z_].*[[:space:]*]${name}\(.*\)[[:space:]]*\{?[[:space:]]*$" "$root/kernel" 2>/dev/null && continue
         missing+="$name() "
     done
@@ -363,11 +363,11 @@ link_ksu_tree() {
 # you configured yourself is kept. Safe to call more than once.
 ensure_git_identity() {
     if ! command git var GIT_AUTHOR_IDENT >/dev/null 2>&1; then
-        export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-gkid-ci}"
+        export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-hypercore-ci}"
         export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-ci@localhost}"
     fi
     if ! command git var GIT_COMMITTER_IDENT >/dev/null 2>&1; then
-        export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-gkid-ci}"
+        export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-hypercore-ci}"
         export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-ci@localhost}"
     fi
 }

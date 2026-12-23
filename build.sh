@@ -296,7 +296,7 @@ if [ "$KSU" = "KSU" ]; then
     apply_optional_patch_file "$PATCHES_DIR/0001-feat-supercalls-allow-userspace-to-pull-list-entries.patch"
     sed -i "/    git pull && echo \"\[+\] Repository updated.\"/d" "kernel/setup.sh"
     git config --global user.email "ci@localhost"
-    git config --global user.name "gkid-ci"
+    git config --global user.name "hypercore-ci"
     git add .
     git commit -m "susfs patch"
     cd ..
@@ -367,6 +367,8 @@ MAKE_ARGS=(
   CROSS_COMPILE_COMPAT=arm-linux-gnueabi-
   -j$(nproc --all)
   O="$OUTDIR"
+  # set but empty: stops setlocalversion appending "+" to the release
+  LOCALVERSION=
 )
 
 if [ "${LTO:-}" = "thinLTO" ] && [ "$CLEAN_LTO_CACHE" = "true" ]; then

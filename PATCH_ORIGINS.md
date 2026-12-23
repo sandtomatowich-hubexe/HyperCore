@@ -2,8 +2,7 @@
 
 An initial inventory of where each patch comes from. It is a working record, not a claim: "verified" means checked against
 a patch header in this repository or against a public upstream page, and everything else says **not verified**. Nothing here
-replaces, removes or rewrites a patch. The GKID-related patches stay as they are, and the Phase 0 comparison workflow and the
-future GKID-removal process are unchanged (any investigation or replacement goes through the project's normal approval).
+replaces, removes or rewrites a patch. The GKID-related patches stay as they are.
 
 The machine-readable counterpart is [`patch-compat.json`](patch-compat.json): per patch the origin, the baseline it was written
 for, the kernel limits taken from its file name, and `verified_versions` (exact Linux versions confirmed by a real build, empty
@@ -67,4 +66,3 @@ changes were not checked. Why `0001-feat-escape-persistent_allow_list-to-kthread
 
 - No patch is recorded as verified for any Linux version, because no real build was run for this review.
 - Nothing was substituted: the BBRv3 and KernelSU patches in use are the ones already in the repository.
-- The Phase 0 workflow is the project's route for deciding which GKID patches are still needed against the Android Common Kernel.

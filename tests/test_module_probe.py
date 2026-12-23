@@ -582,7 +582,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_build_s_release_string_lines_are_the_identity_ones(self):
         lines = [l.strip() for l in (ROOT / "build.sh").read_text().splitlines() if "LOCALVERSION" in l]
-        self.assertEqual(lines, ['config --set-str CONFIG_LOCALVERSION "-${IDENT_RELEASE_SUFFIX}"', "config --disable CONFIG_LOCALVERSION_AUTO"])
+        self.assertEqual(lines, ['config --set-str CONFIG_LOCALVERSION "-${IDENT_RELEASE_SUFFIX}"', "config --disable CONFIG_LOCALVERSION_AUTO", "LOCALVERSION="])
         self.assertIn('SUFFIX="${RUN_NUM}-${LATEST_COMMIT_HASH}"', (ROOT / "build.sh").read_text())
 
     def test_the_workflow_passes_the_two_optional_repository_variables(self):

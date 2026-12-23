@@ -110,7 +110,7 @@ class TheFix(Fixture):
         code, out = self.functions(f'ensure_git_identity; git fetch -q "{self.up}" {self.fix1} && git cherry-pick {self.fix1} && '
                                    'git log -1 --format="AUTHOR=%an COMMITTER=%cn"', cwd=dest)
         self.assertEqual(code, 0, out)
-        self.assertIn("AUTHOR=setup COMMITTER=gkid-ci", out)   # the commit keeps its author, the runner is the committer
+        self.assertIn("AUTHOR=setup COMMITTER=hypercore-ci", out)   # the commit keeps its author, the runner is the committer
 
     def test_the_empty_name_failure_is_fixed_too(self):
         dest = self.susfs_checkout()
@@ -147,7 +147,7 @@ class TheFix(Fixture):
     def test_it_is_safe_to_call_twice(self):
         code, out = self.functions('ensure_git_identity; ensure_git_identity; git var GIT_COMMITTER_IDENT')
         self.assertEqual(code, 0, out)
-        self.assertIn("gkid-ci <ci@localhost>", out)
+        self.assertIn("hypercore-ci <ci@localhost>", out)
 
 
 class PershootFixes(Fixture):

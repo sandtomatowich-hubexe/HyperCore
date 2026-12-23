@@ -231,6 +231,12 @@ class MultiTarget(unittest.TestCase):
 
 
 class TooBig(unittest.TestCase):
+    """The splitting that remains when pre-uploading is off or does not work."""
+
+    def setUp(self):
+        os.environ["TELEGRAM_PRE_UPLOAD"] = "false"
+        self.addCleanup(os.environ.pop, "TELEGRAM_PRE_UPLOAD", None)
+
     def test_a_request_that_is_too_big_is_split_in_halves_until_it_fits(self):
         with Env():
             r = Run(zips=8, too_big=2)

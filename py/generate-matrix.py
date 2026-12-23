@@ -68,6 +68,9 @@ BUILD_CONFIGS: Dict[str, List[Dict[str, Any]]] = {
 	]
 }
 
+# These do not build against current upstream; kernel-all skips them. Their own switch still builds them.
+ON_HOLD = {"BUILD_RKSU_SUSFS", "BUILD_MAMBO_SUSFS", "BUILD_MIDORI_SUSFS"}
+
 def registry_lines() -> List[str]:
 	"""Kernel lines come from sources.json, so there is no second list to keep in sync."""
 	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -113,7 +116,7 @@ def generate_matrix() -> Dict[str, List[Dict[str, Any]]]:
 	# and are posted together
 	build_all = get_env_bool("BUILD_ALL")
 	for env_var, configs in BUILD_CONFIGS.items():
-		if build_all or get_env_bool(env_var):
+		if (build_all and env_var not in ON_HOLD) or get_env_bool(env_var):
 			variant_entries.extend(configs)
 
 	# The NoDS variants only differ from their twin by having DroidSpaces switched off. With DroidSpaces
