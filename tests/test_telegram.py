@@ -374,7 +374,7 @@ class Grouping(unittest.TestCase):
     def test_a_kernel_that_differs_is_not_folded_into_the_group(self):
         _, sent = self.run_main(self.specs())
         second = json.loads([s for s in sent if s[0] == "sendRichMessage"][1][1]["rich_message"])["blocks"]
-        self.assertEqual([b["type"] for b in second].count("document"), 1)
+        self.assertEqual([b["type"] for b in second[-1]["blocks"]].count("document"), 1)
         self.assertIn("NoLTO", json.dumps(second))
 
     def test_the_links_row_appears_once_per_message(self):
@@ -385,7 +385,7 @@ class Grouping(unittest.TestCase):
         finally:
             del os.environ["RELEASE_URL"], os.environ["RUN_URL"]
         blocks = json.loads([s for s in sent if s[0] == "sendRichMessage"][0][1]["rich_message"])["blocks"]
-        rows = [b for b in blocks if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+        rows = [b for b in blocks[-1]["blocks"] if b["type"] == "buttons" and not b["buttons"][0].get("style")]
         self.assertEqual(len(rows), 1)
 
     def test_the_first_message_notifies_and_the_rest_are_silent(self):
@@ -398,7 +398,9 @@ class Grouping(unittest.TestCase):
         _, sent = self.run_main(spec)
         self.assertEqual(sent[0][2], ("kernelzip", sent[0][2][1]))
         blocks = json.loads(sent[0][1]["rich_message"])["blocks"]
-        self.assertEqual([b["type"] for b in blocks], ["table", "table", "buttons", "document"])
+        self.assertEqual([b["type"] for b in blocks], ["table", "pre", "table", "details"])
+        self.assertEqual([r[0]["text"] for r in blocks[2]["cells"]],
+                         ["SuSFS", "Mountless Engine", "Droidspaces", "Re:Kernel", "NTSync"])
 
     def test_a_failed_group_falls_back_to_one_plain_document_per_zip(self):
         # chat not found: the group fails, the first kernel on its own fails too, and then every zip goes out as a plain file

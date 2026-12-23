@@ -376,14 +376,47 @@ def variant_note(meta):
     return ", ".join(notes)
 
 
+def patch_list(items):
+    """The "Patches" box: what the builds recorded as integrated, then what was left out."""
+    meta = items[0][1]
+    status, versions, ft = meta.get("feature_status") or {}, meta.get("feature_versions") or {}, meta.get("features") or {}
+    names = [x for x in meta.get("extra_patches") or []]
+    for key, name in (("bbrv3", "BBRv3"), ("baseband_guard", "BBG"), ("mglru", "MGLRU")):
+        if status.get(key) == "applied":
+            ver = versions.get(key) if key == "baseband_guard" else ""
+            names.append(f"{name} {ver}" if ver else name)
+    names += [name for key, name in (("zstd", "LZ4+ZSTD"), ("lz4kd", "LZ4KD")) if ft.get(key)]
+    skipped = sorted({x for _, m in items for x in m.get("skipped_optional") or []})
+    lines = ["HyperCore Patches"] + [f"\u2022 {n}" for n in names] + [f"\u00d7 {n} (skipped)" for n in skipped]
+    return "\n".join(lines)
+
+
+def susfs_chip(items):
+    values = sorted({m.get("susfs") or "" for _, m in items})
+    if values == [""]:
+        return chip("None", None, "danger")
+    return chip(values[0] if len(values) == 1 else "Varies by build")
+
+
+def workbench_layout(items, tables):
+    """The tables of build_blocks, cut down and ordered like the workbench message."""
+    meta = items[0][1]
+    top = {r[0]["text"]: r for r in tables[0]["cells"]}
+    low = {r[0]["text"]: r for r in tables[1]["cells"]}
+    builder = f"https://github.com/{E('SOURCE_REPO')}" if E("SOURCE_REPO") else None
+    t1 = [[cell("Kernel"), cell(chip(f"HyperCore-{meta.get('linux', '')}", builder))]]
+    t1 += [top[k] for k in ("Branch", "Toolchain", "LTO") if k in top]
+    t2 = [[cell("SuSFS"), cell(susfs_chip(items))]]
+    t2 += [low[k] for k in ("Mountless Engine", "Droidspaces", "Re:Kernel", "NTSync")]
+    return [dict(tables[0], cells=t1), {"type": "pre", "text": patch_list(items)}, dict(tables[1], cells=t2)]
+
+
 def build_group_blocks(items):
     """One message for the zips of one kernel and LTO mode: the tables, the Release / CI / Commit row, then a collapsed
     "Download" section with each file under its own root button."""
-    if len(items) == 1:
-        return build_blocks(items[0][1], items[0][0], "kernelzip")
     shared = dict(items[0][1])
     shared["skipped_optional"] = sorted({x for _, m in items for x in m.get("skipped_optional") or []})
-    base = build_blocks(shared, items[0][0], attach_name(0))
+    base = build_blocks(shared, items[0][0], "x")
     blocks = [b for b in base if b["type"] == "table"]
     # a feature that is not the same for every file says so instead of showing the first file's value
     for row in blocks[1]["cells"]:
@@ -394,7 +427,8 @@ def build_group_blocks(items):
             values.update(json.dumps(r[1], sort_keys=True) for r in own if r[0]["text"] == label)
         if label != "Skipped patches" and len(values) > 1:
             row[1] = cell(chip("Varies by build"))
-    blocks += [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+    links = [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+    blocks = workbench_layout(items, blocks)
     files = []
     for i, (z, meta) in enumerate(items):
         label, url = root_label(meta)
@@ -403,7 +437,9 @@ def build_group_blocks(items):
         button = {"text": f"{label} ({note})" if note else label, "style": "primary"}
         button.update({"url": url} if url else {"disabled": {}})
         files.append({"type": "buttons", "buttons": [button], "align": "center"})
-        files.append({"type": "document", "document": {"type": "document", "media": f"attach://{attach_name(i)}"}})
+        name = "kernelzip" if len(items) == 1 else attach_name(i)
+        files.append({"type": "document", "document": {"type": "document", "media": f"attach://{name}"}})
+    files += links
     blocks.append({"type": "details", "summary": "Download", "blocks": files})
     return blocks
 

@@ -740,6 +740,7 @@ write_tg_meta() {
     META_COMMIT="$(command git -C "$KSRC" rev-parse HEAD 2>/dev/null || true)" META_PIN_REQUEST="${KERNEL_PIN_REQUEST:-${KERNEL_EXACT_VERSION:-}}" \
     META_LTO="$LTO" META_COMPILER="${COMPILER_STRING:-}" META_SUSFS="${SUSFS_VERSION:-}" META_LINUX="$LINUX_VERSION" \
     META_VARIANT="$VARIANT" META_OUT="$RELEASE_DIR/${zip%.zip}.meta.json" \
+    META_EXTRA="$(cat "$WORKDIR/extra-patches.txt" 2>/dev/null | tr '\n' ',' || true)" \
     META_OPT_SKIPPED="$(sort -u "$WORKDIR/optional-skipped-patches.txt" 2>/dev/null | tr '\n' ',' || true)" \
     META_NOMOUNT_VER="${NOMOUNT_VERSION:-}" META_REKERNEL_VER="${REKERNEL_VERSION:-}" META_BBG_VER="${BBG_VERSION:-}" \
     META_BBRV3_VER="${BBRV3_VERSION:-}" META_BBRV3_REPO="${BBRV3_REPO:-}" \
@@ -775,6 +776,7 @@ meta = {
         "mm": "+MM" in (e("META_VARIANT") or ""),
     },
     # Optional patches that did not apply to this kernel/root combination (the build went on without them)
+    "extra_patches": [x for x in (e("META_EXTRA") or "").split(",") if x],
     "skipped_optional": [x for x in (e("META_OPT_SKIPPED") or "").split(",") if x],
     # Versions of the integrated projects, where the build could read them (tag, else short commit)
     "feature_versions": {k: v for k, v in (("nomount", e("META_NOMOUNT_VER")), ("rekernel", e("META_REKERNEL_VER")),
@@ -1184,4 +1186,48 @@ enforce_source_gate() {
         ${HYPERCORE_DEVICE:+--device "$HYPERCORE_DEVICE"} \
         --allow-unverified "${ALLOW_UNVERIFIED:-false}" --custom-lines "$custom" >/dev/null \
         || { error "Kernel source $KERNEL_VERSION is not allowed for this device, see the problems above"; exit 1; }
+}
+
+# Extra patches taken from dikafarabian/workbench (patches/extra/6.1). Off unless EXTRA_PATCHES is "all" or a comma
+# separated list of: bore le9uo kcompressd reflex adios fixmap. Each is optional: one that does not apply is skipped.
+# bbrv3 in that list also tries workbench's android14-6.1-lts backport when no other BBRv3 patch applied.
+extra_wanted() {
+    local list=",${EXTRA_PATCHES:-},"
+    [[ "$list" == *",all,"* || "$list" == *",$1,"* ]]
+}
+
+apply_extra_patches() {
+    local dir="$KERNEL_PATCHES/extra/6.1" id file label symbols
+    : > "$WORKDIR/extra-patches.txt"
+    kernel_version_eq "$KERNEL_VERSION" "6.1" || return 0
+    while IFS='|' read -r id label symbols; do
+        extra_wanted "$id" || continue
+        file="$dir/$id.patch"
+        if patch_applies "$file" && apply_optional_patch_file "$file"; then
+            echo "$label" >> "$WORKDIR/extra-patches.txt"
+            EXTRA_SYMBOLS+=" $symbols"
+        else
+            warning "Extra patch $label does not apply to Linux ${LINUX_VERSION:-$KERNEL_VERSION}; skipped"
+            echo "$id.patch" >> "$WORKDIR/optional-skipped-patches.txt"
+        fi
+    done <<'LIST'
+bore|BORE 7.0.1|SCHED_BORE
+le9uo|le9uo 1.15|
+kcompressd|Kcompressd 0.5|KCOMPRESSD CRYPTO_LZ4HC
+reflex|Reflex 0.4.0|CPU_FREQ_GOV_REFLEX
+adios|ADIOS 3.3.0|MQ_IOSCHED_ADIOS
+fixmap|Fixmap revert|
+LIST
+    if extra_wanted bbrv3 && [ -z "${BBRV3_VERSION:-}" ] && [ "${KERNEL_BRANCH:-}" = "android14-6.1-lts" ] \
+        && patch_applies "$dir/bbrv3-lts.patch" && apply_optional_patch_file "$dir/bbrv3-lts.patch"; then
+        BBRV3_VERSION="workbench backport"
+        BBRV3_REPO="dikafarabian/workbench"
+    fi
+}
+
+enable_extra_configs() {
+    local s
+    for s in ${EXTRA_SYMBOLS:-}; do
+        echo "CONFIG_$s=y" >> "$KSRC/arch/arm64/configs/gki_defconfig"
+    done
 }

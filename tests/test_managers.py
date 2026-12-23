@@ -247,8 +247,8 @@ class Telegram(unittest.TestCase):
         a = meta("KernelSU", "tiann/KernelSU", skipped_optional=["bbrv3.patch", "extra-a.patch"])
         b = meta("BakaSU", "Baka-SU/BakaSU", skipped_optional=["bbrv3.patch", "extra-b.patch"])
         blocks = tg.build_group_blocks([("a.zip", a), ("b.zip", b)])
-        table = json.dumps(blocks[1])
-        self.assertIn("3 optional", table)
+        for name in ("bbrv3.patch", "extra-a.patch", "extra-b.patch"):
+            self.assertIn(f"{name} (skipped)", blocks[1]["text"])
 
 
 class BuildAll(unittest.TestCase):

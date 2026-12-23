@@ -360,6 +360,7 @@ jobs:
           MM: ${{ inputs.MM }}
           GITHUB_TOKEN: ${{ github.token }}
           BSU_REF: ${{ vars.BSU_REF }}
+          EXTRA_PATCHES: ${{ vars.EXTRA_PATCHES }}
           KSU_REF: ${{ vars.KSU_REF }}
           BBRV3_BACKPORT_URL: ${{ vars.BBRV3_BACKPORT_URL || 'https://github.com/WildKernels/kernel_patches' }}
           HYPERCORE_TIMESTAMP_POLICY: ${{ vars.HYPERCORE_TIMESTAMP_POLICY }}

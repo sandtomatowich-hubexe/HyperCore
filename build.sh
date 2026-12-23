@@ -158,6 +158,7 @@ fi
 
 
 apply_bbrv3
+apply_extra_patches
 
 
 if kernel_version_lt "$KERNEL_VERSION" "6.12"; then
@@ -337,6 +338,7 @@ log "Applying configs..."
 report_skipped_patches
 
 source "$WORKDIR/configs/gki_defconfig.sh"
+enable_extra_configs
 
 resolve_identity
 
