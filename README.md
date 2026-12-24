@@ -63,7 +63,7 @@ GitHub Actions workflow, and receive:
 - an optional Telegram post per kernel, sent by your own bot.
 
 The default target is the **Poco X6 Pro (duchamp)** on the **GKI 6.1** line, using the kernel source from
-`ahmed-alnassif/GKI-Duchamp-6.1`. The pipeline can also build the 5.10, 5.15, 6.6 and 6.12 lines for other
+Google’s Android Common Kernel (`android14-6.1-lts`). The pipeline can also build the 5.10, 5.15, 6.6 and 6.12 lines for other
 devices that use the same GKI line. Set the repository variable `KERNEL_REPO` to use your own device source.
 
 ## How it works
@@ -221,7 +221,7 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 
 | Group | Input | Default | What it does |
 |---|---|---|---|
-| Run | `TODO` | `kernel` | `kernel` builds the ticked variants; `kernel-all` builds every working variant of the chosen line in parallel, whatever the checkboxes say (RKSU, MamboSU and MidoriSU are on hold); `defconfig` exports the generated defconfig instead of building a kernel |
+| Run | `TODO` | `kernel` | `kernel` builds the ticked variants; `kernel-all` builds every working variant of the chosen line in parallel, whatever the checkboxes say (RKSU and MamboSU are on hold); `defconfig` exports the generated defconfig instead of building a kernel |
 | Run | `TEST` | `no` | `yes` skips the compile and produces placeholder zips, to test the pipeline |
 | Run | `CLEAN_LTO_CACHE` | on | Clears the ThinLTO cache to avoid a known `.config` bug |
 | Kernel | `KERNEL_VERSION` | `6.1` | Kernel line: `6.1`, `5.10`, `5.15`, `6.6`, `6.12` or `All` |
@@ -234,7 +234,7 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 | Root | `BUILD_KSU` | on | KernelSU without SUSFS |
 | Root | `BUILD_KSU_SUSFS` | on | KernelSU with SUSFS, standard, Compat and NoDS |
 | Root | `BUILD_BSU_SUSFS` | on | BakaSU with SUSFS, standard, Compat and NoDS. Independent of KernelSU |
-| Root | `BUILD_MIDORI_SUSFS` | off | MidoriSU with SUSFS, 6.1 only. Not yet confirmed by a real build, so `kernel-all` skips it |
+| Root | `BUILD_MIDORI_SUSFS` | on | MidoriSU with SUSFS, 6.1 only |
 | Root | `BUILD_KSUN_SUSFS` | off | KernelSU-Next with SUSFS |
 | Root | `BUILD_SKSU_SUSFS` | off | SukiSU (`builtin` branch) with SUSFS |
 | Root | `BUILD_FINA_SUSFS` | off | FinaSU with SUSFS |
@@ -263,7 +263,7 @@ summary says so explicitly.
 
 | Base | Default repository | Default branch |
 |---|---|---|
-| 6.1 | `ahmed-alnassif/GKI-Duchamp-6.1` (the device source) | `GKID-NH` when `NH` is on (the default), otherwise `GKID-6.1` |
+| 6.1 | `android.googlesource.com/kernel/common` | `android14-6.1-lts` |
 | 5.10 | `android.googlesource.com/kernel/common` | `android12-5.10-lts` |
 | 5.15 | `android.googlesource.com/kernel/common` | `android13-5.15-lts` |
 | 6.6 | `android.googlesource.com/kernel/common` | `android15-6.6-lts` |

@@ -21,9 +21,19 @@ for required in tests/legacy/legacy_source_functions.sh sources.json py/sources.
     fi
 done
 
+# The frozen code defaults 6.1 to the device source, so compare against a registry copy that does the same.
+REG="$(mktemp)"; trap 'rm -f "$REG"' EXIT
+python3 - "$ROOT/sources.json" "$REG" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["sources"]["gkid-duchamp-6.1"]["default_for_line"] = True
+d["sources"]["aosp-ack-6.1"]["default_for_line"] = False
+json.dump(d, open(sys.argv[2], "w"))
+PY
+
 run() { # run <legacy|new> [VAR=value ...]  -> prints the resolved values and the exit status
     local mode="$1"; shift
-    env -i PATH="$PATH" HOME="${HOME:-/tmp}" WORKDIR="$ROOT" MODE="$mode" "$@" bash -c '
+    env -i PATH="$PATH" HOME="${HOME:-/tmp}" WORKDIR="$ROOT" MODE="$mode" SOURCES_REGISTRY="$REG" "$@" bash -c '
         source "$WORKDIR/functions.sh"
         source "$WORKDIR/functions-extra.sh"
         [ "$MODE" = legacy ] && source "$WORKDIR/tests/legacy/legacy_source_functions.sh"
@@ -132,7 +142,7 @@ expect_line "gate: a repository variable makes 5.10 the user's own source" "GATE
 expect_line "gate: an unknown device is refused"                       "GATE=1" "$(gate_run KERNEL_VERSION=6.1 HYPERCORE_DEVICE=marble)"
 
 # Which lines have their source replaced by repository variables
-over() { env -i PATH="$PATH" HOME="${HOME:-/tmp}" WORKDIR="$ROOT" "$@" bash -c 'source "$WORKDIR/functions.sh"; source "$WORKDIR/functions-extra.sh"; echo "OVER=[$(overridden_lines)]"'; }
+over() { env -i PATH="$PATH" HOME="${HOME:-/tmp}" WORKDIR="$ROOT" SOURCES_REGISTRY="$REG" "$@" bash -c 'source "$WORKDIR/functions.sh"; source "$WORKDIR/functions-extra.sh"; echo "OVER=[$(overridden_lines)]"'; }
 expect_line "no override variables set"                      "OVER=[]"     "$(over NH=true)"
 expect_line "KERNEL_REPO_5_10 overrides the 5.10 line"       "OVER=[5.10]" "$(over NH=true KERNEL_REPO_5_10=me/x)"
 expect_line "KERNEL_BRANCH overrides 6.1 without NetHunter"  "OVER=[6.1]"  "$(over NH=false KERNEL_BRANCH=dev)"

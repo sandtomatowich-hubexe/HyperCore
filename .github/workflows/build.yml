@@ -119,9 +119,9 @@ on:
         default: true
 
       BUILD_MIDORI_SUSFS:
-        description: "Root · MidoriSU + SUSFS (first test)"
+        description: "Root · MidoriSU + SUSFS"
         type: boolean
-        default: false
+        default: true
 
       MM:
         description: "Root · Multi-manager signatures"

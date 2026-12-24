@@ -32,6 +32,18 @@ def releases_file(directory, line_version="6.1.106", extra=None):
     return path
 
 
+def gkid_registry(mutate=None):
+    """A copy of the registry with the device source as the 6.1 default."""
+    d = json.loads((ROOT / "sources.json").read_text())
+    d["sources"]["gkid-duchamp-6.1"]["default_for_line"] = True
+    d["sources"]["aosp-ack-6.1"]["default_for_line"] = False
+    if mutate:
+        mutate(d)
+    path = Path(tempfile.mkdtemp()) / "sources.json"
+    path.write_text(json.dumps(d))
+    return path
+
+
 class Flow(PinFixture):
     def run_shell(self, body, releases=None, registry=None, extra_env=None):
         work = Path(tempfile.mkdtemp())
@@ -50,8 +62,7 @@ class Flow(PinFixture):
             {body}
         '''
         env = dict(ENV, PATH=os.environ["PATH"], KERNEL_RELEASES_URL=f"file://{releases}", KERNEL_RELEASES_ATTEMPTS="1")
-        if registry:
-            env["SOURCES_REGISTRY"] = str(registry)
+        env["SOURCES_REGISTRY"] = str(registry or gkid_registry())
         env.update(extra_env or {})
         result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
         return result.returncode, result.stdout + result.stderr
@@ -169,7 +180,7 @@ class BuildJob(Flow):
 
 class VersionPolicyInTheBuild(Flow):
     def registry_with_range(self):
-        d = json.loads((ROOT / "sources.json").read_text())
+        d = json.loads(gkid_registry().read_text())
         d["sources"]["gkid-duchamp-6.1"]["versions"] = {"min": "6.1.100", "max": "6.1.106", "reason": "patches are verified up to here"}
         path = Path(tempfile.mkdtemp()) / "sources.json"
         self.addCleanup(shutil.rmtree, path.parent, True)

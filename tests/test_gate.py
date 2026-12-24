@@ -17,8 +17,15 @@ import sources  # noqa: E402
 SCRIPT = ROOT / "py" / "sources.py"
 
 
+def gkid_default(d):
+    """These tests exercise the registry with a device source as the 6.1 default."""
+    d["sources"]["gkid-duchamp-6.1"]["default_for_line"] = True
+    d["sources"]["aosp-ack-6.1"]["default_for_line"] = False
+    return d
+
+
 def data():
-    return json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
+    return gkid_default(json.loads((ROOT / "sources.json").read_text(encoding="utf-8")))
 
 
 def registry_from(mutate=None):

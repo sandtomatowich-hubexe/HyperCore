@@ -71,7 +71,7 @@ BUILD_CONFIGS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 # These do not build against current upstream; kernel-all skips them. Their own switch still builds them.
-ON_HOLD = {"BUILD_RKSU_SUSFS", "BUILD_MAMBO_SUSFS", "BUILD_MIDORI_SUSFS"}
+ON_HOLD = {"BUILD_RKSU_SUSFS", "BUILD_MAMBO_SUSFS"}
 
 def registry_lines() -> List[str]:
 	"""Kernel lines come from sources.json, so there is no second list to keep in sync."""

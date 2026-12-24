@@ -1,0 +1,38 @@
+name: Patch Check
+
+# Tests patches against the current kernel source without building. Upload the artifact when asking for a rebase.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Android common kernel branch"
+        default: "android14-6.1-lts"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch kernel and upstream patches
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          git clone -q --depth 1 -b "$BRANCH" https://android.googlesource.com/kernel/common ../kernel
+          git -C ../kernel log -1 --format='%H %s'
+          mkdir -p ../upstream
+          for repo in firelzrd/bore-scheduler firelzrd/adios firelzrd/reflex firelzrd/le9uo WildKernels/kernel_patches; do
+              git clone -q --depth 1 "https://github.com/$repo" "../upstream/${repo#*/}" || echo "::warning::could not clone $repo"
+          done
+      - name: Check
+        run: |
+          mapfile -t found < <(find ../upstream -name '*.patch' \( -path '*6.1*' -o -path '*6_1*' \) \
+              \( -ipath '*bore*' -o -ipath '*adios*' -o -ipath '*reflex*' -o -ipath '*le9*' -o -ipath '*bbrv3*' -o -ipath '*kcompressd*' \))
+          scripts/patchcheck/check.sh ../kernel ../result patches/extra/6.1 "${found[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-check
+          path: ../result

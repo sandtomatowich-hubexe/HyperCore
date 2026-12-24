@@ -263,7 +263,8 @@ class BuildAll(unittest.TestCase):
         for fragment in ("Vanilla", "KSU+SUSFS", "BSU+SUSFS", "KSUN", "FINA", "SukiSU", "KowSU"):
             self.assertTrue(any(fragment in n for n in names), fragment)
         self.assertGreater(len(names), 15)
-        for held in ("RKSU", "MamboSU", "MidoriSU"):
+        self.assertTrue(any("MidoriSU" in n for n in names))
+        for held in ("RKSU", "MamboSU"):
             self.assertFalse(any(held in n for n in names), held)
 
     def test_bakasu_and_kernelsu_are_separate_choices(self):

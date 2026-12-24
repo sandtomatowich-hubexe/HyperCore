@@ -1208,6 +1208,7 @@ apply_extra_patches() {
             EXTRA_SYMBOLS+=" $symbols"
         else
             warning "Extra patch $label does not apply to Linux ${LINUX_VERSION:-$KERNEL_VERSION}; skipped"
+            patch_failure_report "$(cat "$file")" >&2 || true
             echo "$id.patch" >> "$WORKDIR/optional-skipped-patches.txt"
         fi
     done <<'LIST'

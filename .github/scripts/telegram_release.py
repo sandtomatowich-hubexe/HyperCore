@@ -385,6 +385,8 @@ def patch_list(items):
         if status.get(key) == "applied":
             ver = versions.get(key) if key == "baseband_guard" else ""
             names.append(f"{name} {ver}" if ver else name)
+    if MODULES or ft.get("nethunter"):
+        names.append("NetHunter")
     names += [name for key, name in (("zstd", "LZ4+ZSTD"), ("lz4kd", "LZ4KD")) if ft.get(key)]
     skipped = sorted({x for _, m in items for x in m.get("skipped_optional") or []})
     lines = ["HyperCore Patches"] + [f"\u2022 {n}" for n in names] + [f"\u00d7 {n} (skipped)" for n in skipped]
@@ -481,6 +483,7 @@ def is_too_large(desc):
     return "request entity too large" in d or "payload too large" in d
 
 
+MODULES = []  # NetHunter driver modules: shown inside a kernel message, never as a kernel of their own
 STAGED = {}  # zip path -> Telegram file_id
 
 
@@ -649,6 +652,11 @@ def deliver(items, zips, result):
         if gi:
             time.sleep(2)  # stay under the per-chat rate limit
         sender.post(group, gi > 0)
+    for z in MODULES:
+        if os.path.getsize(z) <= LIMIT:
+            ok, _ = call("sendDocument", common({"caption": "NetHunter driver module", "disable_notification": "true"}),
+                         ("document", z))
+            sender.failed = sender.failed or not ok
     if not zips or result != "success":
         text = "<b>No kernels were produced.</b>" if not zips else \
                f"<b>Build finished with problems</b> ({html.escape(result)}). Only the successful kernels were posted."
@@ -669,6 +677,8 @@ def main():
         return 1
 
     zips = sorted(glob.glob(os.path.join(ART, "*.zip")))
+    MODULES[:] = [z for z in zips if os.path.basename(z).startswith("WirelessKSU")]
+    zips = [z for z in zips if z not in MODULES]
     result = E("BUILD_RESULT", "success")
     items = []
     for z in zips:

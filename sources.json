@@ -72,7 +72,7 @@
       "repo": "https://github.com/ahmed-alnassif/GKI-Duchamp-6.1",
       "branch": "GKID-6.1",
       "label": "device source for 6.1",
-      "default_for_line": true,
+      "default_for_line": false,
       "branch_variants": [
         {
           "when_flag": "NH",
@@ -106,7 +106,7 @@
       "repo": "https://android.googlesource.com/kernel/common",
       "branch": "android14-6.1-lts",
       "label": "Android Common Kernel",
-      "default_for_line": false,
+      "default_for_line": true,
       "kind": "generic-gki",
       "devices": {
         "duchamp": {
@@ -117,7 +117,7 @@
           "boot_verification": {
             "state": "unverified"
           },
-          "notes": "Plain Android Common Kernel on the same line and Android release as duchamp (6.1, android14). Not the default: select it with KERNEL_SOURCE=aosp-ack-6.1 and ALLOW_UNVERIFIED=true. The current default stays unchanged only to avoid altering today's builds, which is a temporary measure and not a commitment to any other source. Nothing is known yet about whether this source boots without device-specific changes."
+          "notes": "Plain Android Common Kernel on the same line and Android release as duchamp (6.1, android14). Default source for 6.1. Boot behaviour on duchamp has not been verified by this project."
         }
       },
       "credits": [

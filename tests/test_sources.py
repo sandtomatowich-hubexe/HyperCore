@@ -33,7 +33,7 @@ ACK = "https://android.googlesource.com/kernel/common"
 LEGACY_DEFAULTS = {
     "5.10": (ACK, "android12-5.10-lts"),
     "5.15": (ACK, "android13-5.15-lts"),
-    "6.1": ("https://github.com/ahmed-alnassif/GKI-Duchamp-6.1", "GKID-6.1"),
+    "6.1": (ACK, "android14-6.1-lts"),
     "6.6": (ACK, "android15-6.6-lts"),
     "6.12": (ACK, "android16-6.12-lts"),
 }
@@ -67,14 +67,12 @@ class RealRegistry(unittest.TestCase):
             chosen = registry.select(line)
             self.assertEqual((chosen["repo"], chosen["branch"]), (repo, branch), line)
 
-    def test_netHunter_flag_only_changes_the_6_1_branch(self):
+    def test_netHunter_flag_only_changes_the_device_source_branch(self):
         registry = sources.load(REGISTRY)
-        nh = registry.select("6.1", {"NH": "true"})
-        self.assertEqual(nh["branch"], "GKID-NH")
-        self.assertEqual(nh["variant_flag"], "NH")
-        self.assertEqual(registry.select("6.1", {"NH": "false"})["branch"], "GKID-6.1")
-        self.assertEqual(registry.select("6.1")["variant_flag"], "")
-        for line in ("5.10", "5.15", "6.6", "6.12"):
+        device = {"source_id": "gkid-duchamp-6.1"}
+        self.assertEqual(registry.select("6.1", {"NH": "true"}, **device)["branch"], "GKID-NH")
+        self.assertEqual(registry.select("6.1", {"NH": "false"}, **device)["branch"], "GKID-6.1")
+        for line in ("5.10", "5.15", "6.1", "6.6", "6.12"):
             self.assertEqual(registry.select(line, {"NH": "true"})["branch"], LEGACY_DEFAULTS[line][1], line)
 
     def test_unknown_line_is_an_actionable_error(self):
@@ -284,7 +282,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn("OK: 5 kernel lines, 6 sources", result.stdout)
 
     def test_select_prints_the_pipe_record(self):
-        result = self.run_cli("select", "6.1", "--flag", "NH=true")
+        result = self.run_cli("select", "6.1", "--flag", "NH=true", "--source", "gkid-duchamp-6.1")
         self.assertEqual(result.returncode, 0)
         self.assertEqual(
             result.stdout.strip(),
