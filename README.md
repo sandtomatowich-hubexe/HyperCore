@@ -199,7 +199,7 @@ works.
    | `BBRV3_BACKPORT_URL` | Patch repository searched for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply. Default `https://github.com/WildKernels/kernel_patches`; `none` turns the search off. See [Optional patches](#optional-patches) |
    | `RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` | Optional. Override the repository or branch of RKSU (default `rsuntk/KernelSU`) and MamboSU (default `hzzmonetvn/MamboSU`). Without `_REF` the branch is looked up in the repository; a `_REF` that does not exist stops the build and lists the branches that do. Empty means the default |
    | `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST`, `HYPERCORE_KMI_GENERATION`, `HYPERCORE_COMMUNITY_URL` | Override the matching field of `build-identity.json`. See [Kernel identity](#kernel-identity) |
-   | `MIDORISU_REPO`, `MIDORISU_REF` | Override the MidoriSU repository and branch (default `midori01/KernelSU`) |
+   | `MIDORISU_BASE_REF`, `MIDORISU_REF`, `MIDORISU_SUSFS_COMMIT` | Replace MidoriSU's pinned KowSU base, midori01 commit and SUSFS commit. The three only work as a matching set |
    | `BUILD_RKSU_SUSFS`, `BUILD_MAMBO_SUSFS` | `true` adds RKSU or MamboSU to a run. Both **do not build currently**. Their manager apps are still handled by multi-manager builds |
    | `MM_RELEASE_SIGNATURES` | `false` keeps the fixed manager list of the multiple-managers patch and does not read the managers' releases. See [All managers](#all-managers) |
    | `HYPERCORE_TIMESTAMP_POLICY`, `HYPERCORE_TIMESTAMP` | Kernel build timestamp policy and, for the `reproducible` policy, its fixed time. See [Build timestamp](#build-timestamp) |
@@ -234,7 +234,7 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 | Root | `BUILD_KSU` | on | KernelSU without SUSFS |
 | Root | `BUILD_KSU_SUSFS` | on | KernelSU with SUSFS, standard, Compat and NoDS |
 | Root | `BUILD_BSU_SUSFS` | on | BakaSU with SUSFS, standard, Compat and NoDS. Independent of KernelSU |
-| Root | `BUILD_MIDORI_SUSFS` | off | MidoriSU with SUSFS. **Does not build currently**; `kernel-all` skips it |
+| Root | `BUILD_MIDORI_SUSFS` | off | MidoriSU with SUSFS, 6.1 only. Not yet confirmed by a real build, so `kernel-all` skips it |
 | Root | `BUILD_KSUN_SUSFS` | off | KernelSU-Next with SUSFS |
 | Root | `BUILD_SKSU_SUSFS` | off | SukiSU (`builtin` branch) with SUSFS |
 | Root | `BUILD_FINA_SUSFS` | off | FinaSU with SUSFS |

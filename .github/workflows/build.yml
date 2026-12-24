@@ -119,7 +119,7 @@ on:
         default: true
 
       BUILD_MIDORI_SUSFS:
-        description: "Root · MidoriSU + SUSFS (not building yet)"
+        description: "Root · MidoriSU + SUSFS (first test)"
         type: boolean
         default: false
 
@@ -384,6 +384,7 @@ jobs:
           MAMBOSU_REF: ${{ vars.MAMBOSU_REF }}
           MIDORISU_REPO: ${{ vars.MIDORISU_REPO }}
           MIDORISU_REF: ${{ vars.MIDORISU_REF }}
+          MIDORISU_BASE_REF: ${{ vars.MIDORISU_BASE_REF }}
           RKSU_SUSFS_COMMIT: ${{ vars.RKSU_SUSFS_COMMIT }}
           MAMBOSU_SUSFS_COMMIT: ${{ vars.MAMBOSU_SUSFS_COMMIT }}
           MIDORISU_SUSFS_COMMIT: ${{ vars.MIDORISU_SUSFS_COMMIT }}

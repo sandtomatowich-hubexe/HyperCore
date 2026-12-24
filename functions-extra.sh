@@ -1231,3 +1231,80 @@ enable_extra_configs() {
         echo "CONFIG_$s=y" >> "$KSRC/arch/arm64/configs/gki_defconfig"
     done
 }
+
+# MidoriSU with SUSFS, 6.1 only. The method and the pins follow dikafarabian/workbench (kernel/ksu/variants/midorisu):
+# KowSU as the base, midori01's setup script and two extra commits, a de-inlined SUSFS kernel patch and the KernelSU side
+# of it from a third midori01 commit. All three revisions are pinned because they only fit each other.
+MIDORI_BASE_PIN=df4de3f2aaabdcbf87397c1e494996820ef22328
+MIDORI_EXTRA_PIN=13481808e8a1bd92294bbf9620dca2761b942191
+MIDORI_SUSFS_PIN=a660a45bb3c41394d62a91b505e003f0ee6c59f5
+
+# $1 = repository to create, $2 = commit. Fetches it with its two parents and one more, so both can be diffed, from midori01, else from workbench's mirror.
+midorisu_fetch_extras() {
+    local dir="$1" ref="$2"
+    command git init -q --bare "$dir"
+    command git -C "$dir" fetch -q --depth=4 "${MIDORI_EXTRA_URL:-https://github.com/midori01/KernelSU}" "$ref" 2>/dev/null \
+        || command git -C "$dir" fetch -q --depth=4 "${MIDORI_MIRROR_URL:-https://github.com/dikafarabian/MidoriSU}" "refs/pins/${ref:0:12}"
+}
+
+# $1 = bare repository, $2 = revision, $3 = label. Applies that one commit to the KernelSU tree.
+midorisu_apply_commit() {
+    local file
+    file="$(mktemp)"
+    command git -C "$1" format-patch -1 --stdout "$2" > "$file" || { error "$3: commit $2 not found"; exit 1; }
+    patch -d KernelSU -p1 --fuzz=3 --batch --forward < "$file" || { error "$3 does not apply"; exit 1; }
+    success "Applied $3"
+}
+
+install_midorisu() {
+    local base="${MIDORISU_BASE_REF:-$MIDORI_BASE_PIN}" ref="${MIDORISU_REF:-$MIDORI_EXTRA_PIN}" extras script code count
+    local patched removed_blk=""
+    kernel_version_eq "$KERNEL_VERSION" "6.1" || { error "MidoriSU is only set up for 6.1"; exit 1; }
+    ROOT_LABEL="MidoriSU"
+    ROOT_REPO="midori01/KernelSU"
+
+    log "MidoriSU: KowSU base ${base:0:12}"
+    rm -rf KernelSU
+    command git clone -q "${MIDORI_BASE_URL:-https://github.com/KOWX712/KernelSU}" KernelSU || { error "Could not clone KowSU"; exit 1; }
+    command git -C KernelSU checkout -q "$base" || { error "KowSU commit $base not found"; exit 1; }
+    link_ksu_tree
+
+    # midori01's own setup script (manager certificate and version). It is downloaded code, so it runs without the tokens.
+    script="$(curl -fsSL "${MIDORI_SETUP_URL:-https://raw.githubusercontent.com/midori01/gki_ksu_workflow/main/.github/scripts/setup_ksu.sh}")" \
+        && [[ "$script" == '#!'* ]] || { error "Could not download MidoriSU's setup_ksu.sh"; exit 1; }
+    count="$(command git clone -q --bare --filter=tree:0 --single-branch -b main "${MIDORI_EXTRA_URL:-https://github.com/midori01/KernelSU}" /tmp/midori-count 2>/dev/null \
+        && command git -C /tmp/midori-count rev-list --count HEAD || echo 0)"
+    rm -rf /tmp/midori-count
+    code=$((30999 + count))
+    env -u GITHUB_TOKEN -u GH_TOKEN KSU_VERSION="$code" bash <<< "$script" || { error "MidoriSU setup_ksu.sh failed"; exit 1; }
+
+    extras="$(mktemp -d)"
+    midorisu_fetch_extras "$extras" "$ref" || { error "MidoriSU commit $ref could not be fetched"; exit 1; }
+    midorisu_apply_commit "$extras" "$ref~2" "MidoriSU extras (temp fix)"
+    midorisu_apply_commit "$extras" "$ref~1" "MidoriSU extras"
+
+    export SUSFS_COMMIT="${MIDORISU_SUSFS_COMMIT:-$MIDORI_SUSFS_PIN}"
+    clone_susfs
+    patched="$(mktemp)"
+    python3 "$WORKDIR/scripts/midorisu/deinline.py" "$SUSFS_PATCHES/50_add_susfs_in_${SUSFS_PATCH}.patch" "$patched" \
+        || { error "De-inlining the SUSFS patch failed"; exit 1; }
+    cp -R "$SUSFS_PATCHES"/fs/* ./fs
+    cp -R "$SUSFS_PATCHES"/include/linux/* ./include/linux/
+    # the SUSFS patch's context has no blk.h include in namespace.c on 6.1; take it out while patching
+    if grep -qF '#include <trace/hooks/blk.h>' fs/namespace.c && ! grep -qxF ' #include <trace/hooks/blk.h>' "$patched"; then
+        sed -i '/^#include <trace\/hooks\/blk\.h>$/d' fs/namespace.c
+        removed_blk=1
+    fi
+    patch -p1 --fuzz=3 --batch --forward < "$patched" || { error "The de-inlined SUSFS patch does not apply"; exit 1; }
+    if [ -n "$removed_blk" ]; then
+        sed -i '/^#include "internal\.h"$/a #include <trace/hooks/blk.h>' fs/namespace.c
+        grep -qF '#include <trace/hooks/blk.h>' fs/namespace.c || { error "Could not restore blk.h in namespace.c"; exit 1; }
+    fi
+    midorisu_apply_commit "$extras" "$ref" "SUSFS KernelSU side (de-inlined)"
+    rm -rf "$extras" "$patched"
+
+    python3 "$WORKDIR/scripts/midorisu/input_hook_compat.py" KernelSU || { error "Input hook compatibility step failed"; exit 1; }
+    grep -q '^config KSU_SUSFS$' KernelSU/kernel/Kconfig || { error "KSU_SUSFS is missing from MidoriSU's Kconfig"; exit 1; }
+    SUSFS_VERSION=$(grep -E '^#define SUSFS_VERSION' ./include/linux/susfs.h | cut -d' ' -f3 | sed 's/"//g')
+    echo "SUSFS_VERSION=$SUSFS_VERSION" >> "$GITHUB_ENV"
+}

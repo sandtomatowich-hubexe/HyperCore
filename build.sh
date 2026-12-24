@@ -226,7 +226,13 @@ if [ "$KSU" = "KOWSU" ]; then
   install_ksu "${KOWSU_REPO:-KOWX712/KernelSU}" "${KOWSU_REF:-master}"
 fi
 
-if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ] || [ "$KSU" = "MIDORI" ]; then
+if [ "$KSU" = "MIDORI" ]; then
+  log "MidoriSU included"
+  install_midorisu
+  add_multi_managers
+fi
+
+if [ "$KSU" = "RKSU" ] || [ "$KSU" = "MAMBO" ]; then
   resolve_root_fork "$KSU" || exit 1
   log "$ROOT_LABEL included from $ROOT_REPO@$ROOT_REF"
   install_ksu_direct "$ROOT_REPO" "$ROOT_REF"
