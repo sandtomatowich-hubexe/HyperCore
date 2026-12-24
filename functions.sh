@@ -436,6 +436,8 @@ apply_extract_cert_key_pass_patch() {
 
     sed -i '/^static const char \*key_pass;/i #ifdef USE_PKCS11_ENGINE' "$file"
     sed -i '/^static const char \*key_pass;/a #endif' "$file"
+    # every use has to sit behind the same guard as the declaration, or the host tool does not compile
+    sed -i 's/^\([[:space:]]*\)key_pass = getenv("KBUILD_SIGN_PIN");$/#ifdef USE_PKCS11_ENGINE\n&\n#endif/' "$file"
 
     sed -i 's/^\([[:space:]]*\)if (key_pass)$/\1#ifdef USE_PKCS11_ENGINE\n\1if (key_pass)/' "$file"
     sed -i '/ERR(!ENGINE_ctrl_cmd_string(e, "PIN", key_pass, 0), "Set PKCS#11 PIN");/a #endif' "$file"

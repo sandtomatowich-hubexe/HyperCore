@@ -149,7 +149,13 @@ echo "::endgroup::"
 
 echo "::group::[+] Applied patches"
 
-if ! kernel_version_eq "$KERNEL_VERSION" "6.1"; then
+# The Duchamp source tree already carries the common patches and NetHunter. Every other source gets them here.
+PREPATCHED=false
+if kernel_version_eq "$KERNEL_VERSION" "6.1" && [[ "${KERNEL_REPO,,}" == *gki-duchamp* ]]; then
+  PREPATCHED=true
+fi
+
+if [ "$PREPATCHED" = "false" ]; then
   apply_kernel_patches
   apply_force_load_module_patch
   apply_extract_cert_key_pass_patch
@@ -198,7 +204,7 @@ elif [ "$DROIDSPACES" = "true" ] || [ "$NH" = "true" ]; then
   apply_patch_file "$KERNEL_PATCHES/droidspaces/001.GKI-6.12-or-above-fix_sysvipc_kabi.patch"
 fi
 
-if [ "$NH" = "true" ] && ! kernel_version_eq "$KERNEL_VERSION" "6.1" && [ "$No_DS" = "false" ]; then
+if [ "$NH" = "true" ] && [ "$PREPATCHED" = "false" ] && [ "$No_DS" = "false" ]; then
   log "Applying NetHunter patches"
   apply_patch_file "$KERNEL_PATCHES/nethunter/0001-mac80211-cfg80211-Add-monitor-mode-and-packet-inject.patch"
   git clone --depth=1 "https://github.com/ahmed-alnassif/rtw88"
