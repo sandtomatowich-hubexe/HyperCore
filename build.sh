@@ -574,6 +574,12 @@ if [ ! -f "$KERNEL_IMAGE" ];then
   error "$KERNEL_IMAGE not found."
   exit 1
 fi
+
+# Refuse to package a 6.1 kernel that the stock duchamp drivers cannot load (that bootloops). KMI_GATE=warn only reports.
+if kernel_version_eq "$KERNEL_VERSION" "6.1"; then
+  python3 "$WORKDIR/scripts/kmi/gate.py" "$WORKDIR/kmi/duchamp-os4.symvers" "$MODULE_SYMVERS" \
+    || [ "${KMI_GATE:-}" = "warn" ] || error "Stock drivers would not load on this kernel (see the list above)"
+fi
 cp "$KERNEL_IMAGE" .
 zip -r9 "$WORKDIR/$AK3_ZIP_NAME" ./*
 cd $OLDPWD
