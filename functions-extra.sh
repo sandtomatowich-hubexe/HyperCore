@@ -1197,7 +1197,8 @@ extra_wanted() {
 }
 
 apply_extra_patches() {
-    local dir="$KERNEL_PATCHES/extra/6.1" id file label symbols
+    # these live in this repository; KERNEL_PATCHES is the downloaded third-party patch collection
+    local dir="$WORKDIR/patches/extra/6.1" id file label symbols
     : > "$WORKDIR/extra-patches.txt"
     kernel_version_eq "$KERNEL_VERSION" "6.1" || return 0
     while IFS='|' read -r id label symbols; do
@@ -1223,6 +1224,8 @@ LIST
         && patch_applies "$dir/bbrv3-lts.patch" && apply_optional_patch_file "$dir/bbrv3-lts.patch"; then
         BBRV3_VERSION="workbench backport"
         BBRV3_REPO="dikafarabian/workbench"
+        # BBRv3 did go in after all, so the bundled patch is not "skipped"
+        sed -i '/^bbrv3\.patch$/d' "$WORKDIR/optional-skipped-patches.txt" 2>/dev/null || true
     fi
 }
 
