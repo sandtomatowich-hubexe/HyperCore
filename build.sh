@@ -167,12 +167,20 @@ apply_bbrv3
 apply_extra_patches
 
 
+# GitHub sometimes answers with an error page; retry, and never hand that to patch as if it were one
+apply_ntsync() {
+  local data
+  data="$(curl -fLSs --retry 5 --retry-delay 5 --retry-all-errors "https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync/$1")" \
+    && grep -q '^+++ ' <<<"$data" || error "Could not download $1; re-run the job"
+  apply_patch_file <<<"$data"
+}
+
 if kernel_version_lt "$KERNEL_VERSION" "6.12"; then
   log "Applying NTSync patches..."
-  curl -LSs "https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync/ntsync_base.patch" | apply_patch_file
+  apply_ntsync ntsync_base.patch
 
   if kernel_version_eq "$KERNEL_VERSION" "6.1"; then
-    curl -LSs "https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync/ntsync_compat_android14-6.1.patch" | apply_patch_file
+    apply_ntsync ntsync_compat_android14-6.1.patch
   else
     apply_ntsync_compat_patch "$KERNEL_KMI"
   fi
