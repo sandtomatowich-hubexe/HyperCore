@@ -119,6 +119,14 @@ class Colours(unittest.TestCase):
         on = tg.build_blocks(dict(FULL, lto="thinLTO"), "x.zip", "kernelzip")[0]["cells"]
         self.assertEqual(_content(on[-1][1])["style"], "success")
 
+    def test_thinlto_and_fulllto_are_coloured_differently(self):
+        # ThinLTO and FullLTO must not look alike (both used to render green)
+        thin = tg.build_blocks(dict(FULL, lto="thinLTO"), "x.zip", "kernelzip")[0]["cells"]
+        full = tg.build_blocks(dict(FULL, lto="fullLTO"), "x.zip", "kernelzip")[0]["cells"]
+        self.assertEqual(_content(thin[-1][1])["style"], "success")
+        self.assertEqual(_content(full[-1][1])["style"], "primary")
+        self.assertNotEqual(_content(thin[-1][1])["style"], _content(full[-1][1])["style"])
+
     def test_features_link_to_their_project_and_show_the_version(self):
         f = features(FULL)
         self.assertEqual(f["Mountless Engine"]["text"], "NoMount v2.3.1")
@@ -385,8 +393,11 @@ class Grouping(unittest.TestCase):
         finally:
             del os.environ["RELEASE_URL"], os.environ["RUN_URL"]
         blocks = json.loads([s for s in sent if s[0] == "sendRichMessage"][0][1]["rich_message"])["blocks"]
-        rows = [b for b in blocks[-1]["blocks"] if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+        # the row sits near the top of the message now, not inside the collapsed Download section
+        rows = [b for b in blocks if b["type"] == "buttons" and not b["buttons"][0].get("style")]
         self.assertEqual(len(rows), 1)
+        self.assertEqual(blocks.index(rows[0]), 1)
+        self.assertFalse(any(b["type"] == "buttons" and not b["buttons"][0].get("style") for b in blocks[-1]["blocks"]))
 
     def test_the_first_message_notifies_and_the_rest_are_silent(self):
         _, sent = self.run_main(self.specs())

@@ -126,6 +126,32 @@ simplify_gh_url() {
   echo "$URL" | sed -E 's|^https?://github\.com/||; s|\.git$||; s|/$||'
 }
 
+# Short, stable zip-filename slug: a root-manager code plus a hash of the full variant string, so the released zip
+# name no longer spells out every feature/compat flag (SuSFS, NoDS, Multiple-Managers, Compat, ...) while still
+# telling two downloads of the same release apart. The full $VARIANT keeps going into the metadata, the flashing
+# UI string and the Telegram message exactly as before; only the file name on disk is shortened.
+zip_root_code() {
+  case "$KSU" in
+    "SKSU") echo "sksu" ;;
+    "KOWSU") echo "kowsu" ;;
+    "RKSU") echo "rksu" ;;
+    "MAMBO") echo "mambo" ;;
+    "MIDORI") echo "midori" ;;
+    "BSU") echo "bsu" ;;
+    "KSUN") echo "ksun" ;;
+    "FINA") echo "fina" ;;
+    "KSU") echo "ksu" ;;
+    "vnlto") echo "vnl" ;;
+    *) echo "van" ;;
+  esac
+}
+
+zip_variant_slug() {
+  local hash
+  hash="$(printf '%s' "$VARIANT" | sha256sum | cut -c1-5)"
+  echo "$(zip_root_code)-${hash}"
+}
+
 config() {
   $KSRC/scripts/config --file $DEFCONFIG_FILE $@
 }

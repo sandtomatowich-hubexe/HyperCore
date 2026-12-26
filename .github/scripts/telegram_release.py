@@ -229,6 +229,11 @@ def lto_label(raw):
     return {"thinLTO": "ThinLTO", "fullLTO": "FullLTO", "noneLTO": "NoLTO"}.get(raw, raw or "Unknown")
 
 
+# Each LTO mode gets its own button colour so ThinLTO and FullLTO are told apart at a glance, not just by their text:
+# NoLTO red, ThinLTO green, FullLTO blue.
+LTO_CHIP_STYLE = {"thinLTO": "success", "fullLTO": "primary", "noneLTO": "danger"}
+
+
 def manager_channel(name):
     """The Telegram channel of a root manager from managers.json, or "" when none is recorded for it."""
     path = os.environ.get("MANAGERS_JSON") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "managers.json")
@@ -307,8 +312,8 @@ def build_blocks(meta, zip_path, attach):
         if up_branch:
             t1.append([cell("Upstream branch"), cell(chip(up_branch, up_branch_url))])
     t1.append([cell("Toolchain"), cell(toolchain_label(meta))])
-    lto = lto_label(meta.get("lto"))
-    t1.append([cell("LTO"), cell(chip(lto, None, "danger" if lto == "NoLTO" else "success"))])
+    lto_raw = meta.get("lto")
+    t1.append([cell("LTO"), cell(chip(lto_label(lto_raw), None, LTO_CHIP_STYLE.get(lto_raw, "")))])
 
     skipped_patches = sorted(set(meta.get("skipped_optional") or []))
     t2 = [
@@ -431,6 +436,9 @@ def build_group_blocks(items):
             row[1] = cell(chip("Varies by build"))
     links = [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
     blocks = workbench_layout(items, blocks)
+    if links:
+        # Release / CI / Commit: shown right under the build-info table, not buried in the collapsed Download section
+        blocks.insert(1, links[0])
     files = []
     for i, (z, meta) in enumerate(items):
         label, url = root_label(meta)
@@ -441,7 +449,6 @@ def build_group_blocks(items):
         files.append({"type": "buttons", "buttons": [button], "align": "center"})
         name = "kernelzip" if len(items) == 1 else attach_name(i)
         files.append({"type": "document", "document": {"type": "document", "media": f"attach://{name}"}})
-    files += links
     blocks.append({"type": "details", "summary": "Download", "blocks": files})
     return blocks
 
@@ -540,10 +547,16 @@ def fallback_caption(meta):
     ft = meta.get("features") or {}
     onoff_s = lambda v: "on" if v else "off"
     prov = meta.get("provenance") or {}
-    lines = [f"<b>{html.escape(meta.get('variant', ''))}</b>",
-             f"Kernel: Linux {html.escape(meta.get('linux', ''))}",
-             f"Toolchain: {html.escape(toolchain_label(meta))}",
-             f"LTO: {html.escape(lto_label(meta.get('lto')))}"]
+    lines = [f"<b>{html.escape(meta.get('variant', ''))}</b>"]
+    links = []
+    for name, key in (("Release", "RELEASE_URL"), ("CI", "RUN_URL"), ("Commit", "COMMIT_URL")):
+        if E(key):
+            links.append(f'<a href="{html.escape(E(key))}">{name}</a>')
+    if links:
+        lines.append(" | ".join(links))
+    lines += [f"Kernel: Linux {html.escape(meta.get('linux', ''))}",
+              f"Toolchain: {html.escape(toolchain_label(meta))}",
+              f"LTO: {html.escape(lto_label(meta.get('lto')))}"]
     if meta.get("source_repo"):
         lines.append(f"{source_label(meta)}: {html.escape(meta['source_repo'])} @ {html.escape(meta.get('source_branch', ''))}")
     if prov.get("role") == "managed" and prov.get("upstream_repo") and not meta.get("source_overridden"):
@@ -560,12 +573,6 @@ def fallback_caption(meta):
         lines.append("Not integrated: " + html.escape(", ".join(not_in)))
     if meta.get("skipped_optional"):
         lines.append("Skipped (did not apply): " + html.escape(", ".join(sorted(set(meta["skipped_optional"])))))
-    links = []
-    for name, key in (("Release", "RELEASE_URL"), ("CI", "RUN_URL"), ("Commit", "COMMIT_URL")):
-        if E(key):
-            links.append(f'<a href="{html.escape(E(key))}">{name}</a>')
-    if links:
-        lines.append(" | ".join(links))
     return "\n".join(lines)[:1000]
 
 

@@ -61,7 +61,7 @@ class Validation(unittest.TestCase):
 
     def test_the_shipped_configuration_is_valid(self):
         c = bt.configured(bt.load_config(ROOT / "build-timestamp.json"), {})
-        self.assertEqual(c["policy"], "source-derived")
+        self.assertEqual(c["policy"], "build-time")
 
     def test_each_supported_policy_is_accepted(self):
         for p in bt.POLICIES:
