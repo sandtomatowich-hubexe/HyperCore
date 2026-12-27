@@ -51,7 +51,9 @@ const slug = q.get('repo') || (location.hostname.endsWith('.github.io')
 const $ = id => document.getElementById(id);
 let builds = [], kline = 'all', root = 'all';
 
-// <BRAND>-<VARIANT>-<RELEASE>-<LINUX VERSION>.zip, e.g. GKI-KernelSU+SuSFS-v26.10.25-r3-6.1.115.zip
+// <LINUX VERSION>-AK3-<VARIANT>[-ThinLTO|-NoLTO]-C<RUN>.zip, e.g. 6.1.196-AK3-SukiSU+SuSFS-C75.zip
+const NEW_ZIP = /^(\d+\.\d+)\.\d+-AK3-(.+)-C\d+\.zip$/;
+// releases made before that: <BRAND>-<VARIANT>-<RELEASE>-<LINUX VERSION>.zip
 const ZIP = /^([^-]+)-(.+)-(v\d{2}\.\d{2}\.\d{2}(?:-r\d+)?)-(\d+\.\d+)\.\d+\.zip$/;
 function rootOf(v) {
   for (const name of ['SukiSU', 'KowSU', 'MidoriSU', 'MamboSU', 'RKSU']) if (v.includes(name)) return name;
@@ -102,7 +104,7 @@ async function init() {
     for (const r of await res.json()) {
       if (r.draft || r.tag_name === 'ci-ccache-store') continue;
       for (const a of r.assets) {
-        const m = ZIP.exec(a.name);
+        const n = NEW_ZIP.exec(a.name), m = n ? [null, null, n[2], r.tag_name, n[1]] : ZIP.exec(a.name);
         if (!m) continue;
         builds.push({ variant: m[2], rel: m[3], kline: m[4], root: rootOf(m[2]), date: r.published_at,
                       url: a.browser_download_url, size: a.size, page: r.html_url });

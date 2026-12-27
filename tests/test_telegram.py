@@ -394,10 +394,10 @@ class Grouping(unittest.TestCase):
             del os.environ["RELEASE_URL"], os.environ["RUN_URL"]
         blocks = json.loads([s for s in sent if s[0] == "sendRichMessage"][0][1]["rich_message"])["blocks"]
         # the row sits near the top of the message now, not inside the collapsed Download section
-        rows = [b for b in blocks if b["type"] == "buttons" and not b["buttons"][0].get("style")]
+        rows = [b for b in blocks if b["type"] == "buttons" and b["buttons"][0]["text"] == "Release"]
         self.assertEqual(len(rows), 1)
         self.assertEqual(blocks.index(rows[0]), 1)
-        self.assertFalse(any(b["type"] == "buttons" and not b["buttons"][0].get("style") for b in blocks[-1]["blocks"]))
+        self.assertFalse(any(b["type"] == "buttons" and b["buttons"][0]["text"] == "Release" for b in blocks[-1]["blocks"]))
 
     def test_the_first_message_notifies_and_the_rest_are_silent(self):
         _, sent = self.run_main(self.specs())

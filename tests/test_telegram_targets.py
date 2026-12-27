@@ -160,7 +160,7 @@ class MultiTarget(unittest.TestCase):
         by = {}
         for s in r.sent:
             by.setdefault((s["chat"], s["thread"]), []).append(s["method"])
-        self.assertEqual(by, {(FIRST, None): ["sendRichMessage"], (SECOND, "55"): ["sendRichMessage"], (THIRD, None): ["sendRichMessage"]})
+        self.assertEqual(by, {(FIRST, None): ["sendRichMessage"], (SECOND, "55"): ["sendRichMessage", "closeForumTopic"], (THIRD, None): ["sendRichMessage"]})
 
     def test_the_first_target_is_served_first_and_completely(self):
         with Env(TELEGRAM_TARGETS=SECOND):

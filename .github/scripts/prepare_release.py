@@ -57,13 +57,11 @@ def kernel_versions_present(all_builds):
 
 
 def variant_zip_name(build):
-	"""Reconstruct the exact zip filename build.sh produced for this job."""
-	base_name = build.get("BASE_NAME")
-	release = build.get("RELEASE")
-	linux_version = build.get("LINUX_VERSION")
-	if not (base_name and release and linux_version):
-		return None
-	return f"{base_name}-{release}-{linux_version}.zip"
+	"""The zip filename build.sh reported for this job."""
+	return build.get("ZIP_NAME") or None
+
+
+LTO_HEADINGS = (("fullLTO", "Full LTO"), ("thinLTO", "ThinLTO"), ("noneLTO", "NoLTO"))
 
 
 def variant_link(display_name, filename, repo, tag):
@@ -124,11 +122,20 @@ def build_kernel_section(kernel_version, builds, repo, tag, existing_zips, input
 
 	representative = next((b for b in builds if b.get("KSU_SUSFS") == "true"), builds[0])
 
-	file_lines = []
+	listed = []
 	for b in sorted(builds, key=lambda b: display_variant_name(b)):
 		zip_name = variant_zip_name(b)
 		if zip_name and zip_name in existing_zips:
-			file_lines.append(variant_link(display_variant_name(b), zip_name, repo, tag))
+			listed.append((b.get("LTO", ""), variant_link(display_variant_name(b), zip_name, repo, tag)))
+	if len({lto for lto, _ in listed}) > 1:
+		# One list per LTO mode
+		file_lines = []
+		for mode, heading in LTO_HEADINGS:
+			links = [line for lto, line in listed if lto == mode]
+			if links:
+				file_lines += ([""] if file_lines else []) + [f"*{heading}*", ""] + links
+	else:
+		file_lines = [line for _, line in listed]
 	files_block = "\n".join(file_lines) if file_lines else "- *No build artifacts found*"
 
 	wireless_prefix = f"WirelessKSU-{kernel_version}-"

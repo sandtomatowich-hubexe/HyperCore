@@ -126,30 +126,50 @@ simplify_gh_url() {
   echo "$URL" | sed -E 's|^https?://github\.com/||; s|\.git$||; s|/$||'
 }
 
-# Short, stable zip-filename slug: a root-manager code plus a hash of the full variant string, so the released zip
-# name no longer spells out every feature/compat flag (SuSFS, NoDS, Multiple-Managers, Compat, ...) while still
-# telling two downloads of the same release apart. The full $VARIANT keeps going into the metadata, the flashing
-# UI string and the Telegram message exactly as before; only the file name on disk is shortened.
-zip_root_code() {
-  case "$KSU" in
-    "SKSU") echo "sksu" ;;
-    "KOWSU") echo "kowsu" ;;
-    "RKSU") echo "rksu" ;;
-    "MAMBO") echo "mambo" ;;
-    "MIDORI") echo "midori" ;;
-    "BSU") echo "bsu" ;;
-    "KSUN") echo "ksun" ;;
-    "FINA") echo "fina" ;;
-    "KSU") echo "ksu" ;;
-    "vnlto") echo "vnl" ;;
-    *) echo "van" ;;
+# The LTO mode a build really gets: Compat and Vanilla+NoLTO are always built without LTO (configs/gki_defconfig.sh).
+effective_lto() {
+  if [ "${C_LTO:-}" != "true" ] && { [ "${KSU_COMPAT:-}" = "true" ] || [ "${KSU:-}" = "vnlto" ]; }; then
+    echo "noneLTO"
+  else
+    echo "${LTO:-fullLTO}"
+  fi
+}
+
+# Filename tag for the LTO mode. FullLTO, the default, has none.
+lto_zip_tag() {
+  case "$(effective_lto)" in
+    thinLTO) echo "-ThinLTO" ;;
+    noneLTO) echo "-NoLTO" ;;
   esac
 }
 
-zip_variant_slug() {
-  local hash
-  hash="$(printf '%s' "$VARIANT" | sha256sum | cut -c1-5)"
-  echo "$(zip_root_code)-${hash}"
+# Root manager and configuration as shown in the zip name, e.g. SukiSU+SuSFS or Compat+BakaSU+SuSFS+NoDS
+zip_variant() {
+  local name prefix=""
+  case "$KSU" in
+    "SKSU") name="SukiSU" ;;
+    "KOWSU") name="KowSU" ;;
+    "RKSU") name="RKSU" ;;
+    "MAMBO") name="MamboSU" ;;
+    "MIDORI") name="MidoriSU" ;;
+    "BSU") name="BakaSU" ;;
+    "KSUN") name="KernelSU-Next" ;;
+    "FINA") name="FinaSU" ;;
+    "KSU") name="KernelSU" ;;
+    *) name="Vanilla" ;;
+  esac
+  susfs_included && name+="+SuSFS"
+  [ "${KSU_COMPAT:-}" = "true" ] && prefix="Compat+"
+  # Vanilla never has DroidSpaces, so NoDS only says something for a root build
+  [ "${No_DS:-}" = "true" ] && [ "$name" != "Vanilla" ] && name+="+NoDS"
+  echo "${prefix}${name}"
+}
+
+# <linux version>-AK3-<variant>[-ThinLTO|-NoLTO]-C<CI run number>.zip
+zip_name() {
+  local n="${RUN_NUM:-}"
+  n="${n#-r}"
+  echo "${LINUX_VERSION}-AK3-$(zip_variant)$(lto_zip_tag)-C${n:-0}.zip"
 }
 
 config() {

@@ -7,6 +7,7 @@ If Telegram rejects the rich message, the same information is sent as a normal d
 
 Environment (set by the workflow):
   BOT_TOKEN, CHAT_ID           required; TOPIC_ID optional (forum topics only). This is the first target.
+  TELEGRAM_CLOSE_TOPIC         optional; a topic is closed after its builds are posted unless this is "false".
   TELEGRAM_TARGETS             optional, more targets: one "chat_id" or "chat_id/thread_id" per line (or separated by commas
                                or semicolons). A chat is a number such as -1001234567890 or a channel name such as @mychannel.
   CHAT_ID_2 / TOPIC_ID_2 ...   optional, more targets as secret pairs (up to _9), same meaning as CHAT_ID / TOPIC_ID.
@@ -33,14 +34,25 @@ print = functools.partial(print, flush=True)  # so the CI log shows when each st
 E = os.environ.get
 TOKEN, CHAT, TOPIC = E("BOT_TOKEN", ""), E("CHAT_ID", ""), E("TOPIC_ID", "")
 ART = E("ARTIFACT_DIR", "release-artifacts")
-ZIP = re.compile(r"^([^-]+)-(.+)-(v\d{2}\.\d{2}\.\d{2}(?:-r\d+)?)-(\d+\.\d+\.\d+)\.zip$")
+# <linux version>-AK3-<variant>[-ThinLTO|-NoLTO]-C<run>.zip
+ZIP = re.compile(r"^(\d+\.\d+\.\d+)-AK3-(.+?)(-ThinLTO|-NoLTO)?-C(\d+)\.zip$")
 
 
 LAST_REPLY = {}  # the latest Bot API answer
 
 
 def call(method, fields, upload=None):
-    """POST to the Bot API. Returns (ok, description)."""
+    """POST to the Bot API. Returns (ok, description). A post refused because the topic is closed (nothing was sent) reopens
+    the topic and tries once more."""
+    ok, desc = _request(method, fields, upload)
+    if not ok and "TOPIC_CLOSED" in desc and method.startswith("send") and "message_thread_id" in fields:
+        topic = {k: fields[k] for k in ("chat_id", "message_thread_id")}
+        if _request("reopenForumTopic", topic)[0]:
+            ok, desc = _request(method, fields, upload)
+    return ok, desc
+
+
+def _request(method, fields, upload=None):
     cmd = ["curl", "-sS", "--max-time", "900", "-K", "-"]
     for k, v in fields.items():
         cmd += ["--form-string", f"{k}={v}"]
@@ -124,7 +136,7 @@ def load_meta(zip_path):
         with open(meta_path) as fh:
             return json.load(fh)
     m = ZIP.match(base)
-    return {"zip": base, "variant": m.group(2) if m else base, "linux": m.group(4) if m else "",
+    return {"zip": base, "variant": m.group(2) if m else base, "linux": m.group(1) if m else "",
             "root": {}, "features": {}}
 
 
@@ -286,6 +298,16 @@ def source_label(meta):
     return {"managed": "Source (HyperCore-managed)", "external": "Source (upstream)"}.get(prov.get("role"), "Source")
 
 
+def link_rows():
+    """The Release / CI / Commit buttons in Telegram's blue, as a list of zero or one block."""
+    links = []
+    for text, key in (("Release", "RELEASE_URL"), (f"CI #{E('RUN_NUMBER', '')}".strip(), "RUN_URL"),
+                      ("Commit", "COMMIT_URL")):
+        if E(key):
+            links.append({"text": text, "url": E(key), "style": "primary"})
+    return [{"type": "buttons", "buttons": links, "align": "center"}] if links else []
+
+
 def build_blocks(meta, zip_path, attach):
     ft = meta.get("features") or {}
     repo, branch = meta.get("source_repo", ""), meta.get("source_branch", "")
@@ -337,15 +359,7 @@ def build_blocks(meta, zip_path, attach):
     label, url = root_label(meta)
     if label and url:
         blocks.append({"type": "buttons", "buttons": [{"text": label, "url": url, "style": "primary"}], "align": "center"})
-    links = []
-    if E("RELEASE_URL"):
-        links.append({"text": "Release", "url": E("RELEASE_URL")})
-    if E("RUN_URL"):
-        links.append({"text": f"CI #{E('RUN_NUMBER', '')}".strip(), "url": E("RUN_URL")})
-    if E("COMMIT_URL"):
-        links.append({"text": "Commit", "url": E("COMMIT_URL")})
-    if links:
-        blocks.append({"type": "buttons", "buttons": links, "align": "center"})
+    blocks += link_rows()
     blocks.append({"type": "document", "document": {"type": "document", "media": f"attach://{attach}"}})
     return blocks
 
@@ -434,11 +448,9 @@ def build_group_blocks(items):
             values.update(json.dumps(r[1], sort_keys=True) for r in own if r[0]["text"] == label)
         if label != "Skipped patches" and len(values) > 1:
             row[1] = cell(chip("Varies by build"))
-    links = [b for b in base if b["type"] == "buttons" and not b["buttons"][0].get("style")]
     blocks = workbench_layout(items, blocks)
-    if links:
-        # Release / CI / Commit: shown right under the build-info table, not buried in the collapsed Download section
-        blocks.insert(1, links[0])
+    # Release / CI / Commit: right under the build-info table, not buried in the collapsed Download section
+    blocks[1:1] = link_rows()
     files = []
     for i, (z, meta) in enumerate(items):
         label, url = root_label(meta)
@@ -674,6 +686,19 @@ def deliver(items, zips, result):
     return not sender.failed
 
 
+def close_topic():
+    """Close the forum topic of the current target so that members cannot write under the builds. The bot has to be an
+    admin with "Manage topics". The repository variable TELEGRAM_CLOSE_TOPIC=false turns this off."""
+    fields = common()
+    if (E("TELEGRAM_CLOSE_TOPIC") or "").strip().lower() == "false" or "message_thread_id" not in fields:
+        return
+    ok, desc = call("closeForumTopic", fields)
+    if ok:
+        print("Closed the topic")
+    elif "TOPIC_NOT_MODIFIED" not in desc:  # already closed
+        print(f"::warning::could not close the topic ({desc}); the bot needs the 'Manage topics' admin right")
+
+
 def main():
     global _CURRENT
     targets, problems = build_targets()
@@ -702,6 +727,8 @@ def main():
         try:
             if not deliver(items, zips, result):
                 failed.append(mask(target))
+            elif items:
+                close_topic()
         finally:
             _CURRENT = None
         if n < len(targets):

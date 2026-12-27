@@ -111,6 +111,35 @@ def resolve_kernel_versions() -> List[str]:
 	return [selected]
 
 
+LTO_MODES = ["fullLTO", "thinLTO", "noneLTO"]
+LTO_SUFFIX = {"thinLTO": "-ThinLTO", "noneLTO": "-NoLTO"}
+
+
+def expand_lto(variants: List[Dict[str, Any]], choice: str) -> List[Dict[str, Any]]:
+	"""One entry per variant and LTO mode. Compat and Vanilla+NoLTO are always built without LTO
+	(configs/gki_defconfig.sh), so they appear once, as noneLTO, instead of once per mode."""
+	if choice != "All" and choice not in LTO_MODES:
+		raise ValueError(f"Unknown LTO='{choice}'. Expected 'All' or one of: {', '.join(LTO_MODES)}")
+	modes = LTO_MODES if choice == "All" else [choice]
+	has_vanilla = any(v["KSU"] == "no" for v in variants)
+	out = []
+	for mode in modes:
+		for variant in variants:
+			fixed = variant["KSU_COMPAT"] == "true" or variant["KSU"] == "vnlto"
+			# Without LTO, Vanilla+NoLTO is the same build as Vanilla
+			if variant["KSU"] == "vnlto" and has_vanilla and "noneLTO" in modes:
+				continue
+			if fixed and mode != modes[-1]:
+				continue
+			entry = deepcopy(variant)
+			entry["LTO"] = "noneLTO" if fixed else mode
+			# Job, artifact and ccache names have to differ between modes
+			if choice == "All" and not fixed:
+				entry["name"] += LTO_SUFFIX.get(mode, "")
+			out.append(entry)
+	return out
+
+
 def generate_matrix() -> Dict[str, List[Dict[str, Any]]]:
 	variant_entries = []
 
@@ -132,6 +161,8 @@ def generate_matrix() -> Dict[str, List[Dict[str, Any]]]:
 			"No build configurations selected! "
 			"Set at least one BUILD_* environment variable to 'true'."
 		)
+
+	variant_entries = expand_lto(variant_entries, os.environ.get("LTO", "").strip() or "fullLTO")
 
 	kernel_versions = resolve_kernel_versions()
 

@@ -68,6 +68,7 @@ on:
           - "fullLTO"
           - "thinLTO"
           - "noneLTO"
+          - "All"
 
       TOOLCHAIN:
         description: "Kernel · Toolchain"
@@ -299,6 +300,7 @@ jobs:
           BUILD_MIDORI_SUSFS: ${{ github.event.inputs.BUILD_MIDORI_SUSFS }}
           # TODO=kernel-all builds every variant, whatever the variant checkboxes say
           BUILD_ALL: ${{ github.event.inputs.TODO == 'kernel-all' }}
+          LTO: ${{ github.event.inputs.LTO }}
         run: |
           python3 py/generate-matrix.py >> "$GITHUB_OUTPUT"
 
@@ -351,7 +353,7 @@ jobs:
           No_DS: ${{ matrix.No_DS }}
           TODO: ${{ inputs.TODO == 'defconfig' && 'defconfig' || 'kernel' }}
           TEST: ${{ inputs.TEST }}
-          LTO: ${{ inputs.LTO }}
+          LTO: ${{ matrix.LTO }}
           TOOLCHAIN: ${{ inputs.TOOLCHAIN }}
           CLEAN_LTO_CACHE: ${{ inputs.CLEAN_LTO_CACHE }}
           DROIDSPACES: ${{ inputs.DROIDSPACES }}
@@ -426,8 +428,8 @@ jobs:
             ls -la "$WKSU/lkm/"
             mkdir -p artifacts
             cd "$WKSU"
-            zip -9 -r "$RPWD/artifacts/$NAME-${{ matrix.kernel_version }}-${{ env.VARIANT }}-${{ env.RELEASE }}.zip" .
-            echo "$NAME-${{ matrix.kernel_version }}-${{ env.VARIANT }}-${{ env.RELEASE }}.zip created"
+            zip -9 -r "$RPWD/artifacts/$NAME-${{ matrix.kernel_version }}-${{ env.VARIANT }}${{ env.LTO_TAG }}-${{ env.RELEASE }}.zip" .
+            echo "$NAME-${{ matrix.kernel_version }}-${{ env.VARIANT }}${{ env.LTO_TAG }}-${{ env.RELEASE }}.zip created"
           else
             echo "No .ko files found (drivers may be built-in for this kernel version)"
           fi
@@ -456,7 +458,8 @@ jobs:
           LINUX_VERSION=${{ env.LINUX_VERSION }}
           COMPILER_STRING=${{ env.COMPILER_STRING }}
           SUSFS_VERSION=${{ env.SUSFS_VERSION }}
-          BASE_NAME=${{ env.BASE_NAME }}
+          ZIP_NAME=${{ env.ZIP_NAME }}
+          LTO=${{ matrix.LTO }}
           KSU=${{ matrix.KSU }}
           KSU_SUSFS=${{ matrix.KSU_SUSFS }}
           KERNEL_VERSION=${{ env.KERNEL_VERSION }}
@@ -612,6 +615,7 @@ jobs:
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           SOURCE_REPO: ${{ github.repository }}
           RUN_NUMBER: ${{ github.run_number }}
+          TELEGRAM_CLOSE_TOPIC: ${{ vars.TELEGRAM_CLOSE_TOPIC }}
           KERNEL_VERSIONS: ${{ env.KERNEL_VERSIONS }}
           KERNEL_VERSION: ${{ env.KERNEL_VERSION }}
           ANDROID_RELEASE: ${{ env.ANDROID_RELEASE }}

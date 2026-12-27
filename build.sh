@@ -19,7 +19,6 @@ RELEASE="$(date +v%y.%m.%d)${RUN_NUM}"
 mkdir -p $RELEASE_DIR
 
 GKI_RELEASES_REPO="https://github.com/${GITHUB_REPOSITORY:-owner/repo}"
-AK3_ZIP_NAME="$KERNEL_NAME-VARIANT-REL-KVER.zip"
 OUTDIR="$WORKDIR/out"
 KSRC="$WORKDIR/ksrc"
 KERNEL_PATCHES="$WORKDIR/kernel-patches"
@@ -342,12 +341,7 @@ if [ "$KSU_COMPAT" = "true" ]; then
 fi
 
 echo "VARIANT=$VARIANT" >> $GITHUB_ENV
-
-# Short, unique stand-in for $VARIANT used only in the zip filename and BASE_NAME (see zip_variant_slug in
-# functions.sh); the full, descriptive $VARIANT above is still what goes into the metadata, the AnyKernel flashing
-# string and the Telegram message.
-ZIP_VARIANT="$(zip_variant_slug)"
-echo "ZIP_VARIANT=$ZIP_VARIANT" >> $GITHUB_ENV
+echo "LTO_TAG=$(lto_zip_tag)" >> $GITHUB_ENV
 
 if [ "$NM" = "true" ]; then
   log "Applying NoMount"
@@ -357,8 +351,7 @@ fi
 echo "::endgroup::"
 set +eo pipefail
 
-AK3_ZIP_NAME=${AK3_ZIP_NAME//KVER/$LINUX_VERSION}
-AK3_ZIP_NAME=${AK3_ZIP_NAME//VARIANT/$ZIP_VARIANT}
+AK3_ZIP_NAME="$(zip_name)"
 
 log "Applying configs..."
 report_skipped_patches
@@ -449,14 +442,14 @@ run_compat_probe
 if [ "$TEST" = "yes" ]; then
   success "Pipeline test done"
   mkdir -p "$RELEASE_DIR"
-  echo "test-${VARIANT}" > "$RELEASE_DIR/test-${VARIANT}.zip"
+  echo "test-${VARIANT}" > "$RELEASE_DIR/test-${VARIANT}$(lto_zip_tag).zip"
   exit 0
 fi
 
 if [[ $TODO == "defconfig" ]]; then
   log "Copying defconfig"
   mkdir -p "$RELEASE_DIR"
-  cp "$OUTDIR/.config" "$RELEASE_DIR/config-${VARIANT}.txt"
+  cp "$OUTDIR/.config" "$RELEASE_DIR/config-${VARIANT}$(lto_zip_tag).txt"
   exit 0
 fi
 
@@ -574,7 +567,6 @@ cd $WORKDIR
 log "Cloning anykernel from $(simplify_gh_url "$ANYKERNEL_REPO")"
 git clone -q --depth=1 $ANYKERNEL_REPO anykernel
 
-AK3_ZIP_NAME=${AK3_ZIP_NAME//REL/$RELEASE}
 sed -i \
   -e "s/kernel.string=.*/kernel.string=${IDENT_BRAND} ${RELEASE} ${LINUX_VERSION} ${VARIANT} (${USER})/g" \
   -e "s/supported_kernel=\".*\"/supported_kernel=\"${KERNEL_VERSION}\"/g" \
@@ -598,7 +590,7 @@ cp "$KERNEL_IMAGE" .
 zip -r9 "$WORKDIR/$AK3_ZIP_NAME" ./*
 cd $OLDPWD
 
-echo "BASE_NAME=$KERNEL_NAME-$ZIP_VARIANT" >> $GITHUB_ENV
+echo "ZIP_NAME=$AK3_ZIP_NAME" >> $GITHUB_ENV
 mkdir -p $RELEASE_DIR
 mv $WORKDIR/*.zip $RELEASE_DIR
 write_tg_meta "$AK3_ZIP_NAME"
