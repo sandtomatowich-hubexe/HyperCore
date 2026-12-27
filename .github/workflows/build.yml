@@ -112,7 +112,7 @@ on:
         default: false
 
       BUILD_KOWSU:
-        description: "Root · KowSU (no SUSFS)"
+        description: "Root · KowSU, plain and SUSFS"
         type: boolean
         default: false
 
@@ -383,6 +383,7 @@ jobs:
           SKSU_REF: ${{ vars.SKSU_REF || 'builtin' }}
           KOWSU_REPO: ${{ vars.KOWSU_REPO || 'KOWX712/KernelSU' }}
           KOWSU_REF: ${{ vars.KOWSU_REF || 'master' }}
+          KOWSU_SUSFS_REF: ${{ vars.KOWSU_SUSFS_REF }}
           RKSU_REPO: ${{ vars.RKSU_REPO }}
           RKSU_REF: ${{ vars.RKSU_REF }}
           MAMBOSU_REPO: ${{ vars.MAMBOSU_REPO }}

@@ -42,3 +42,5 @@ External pieces his pipeline uses, which this one still pulls in:
 | pahole | kernel.org / Arnaldo Carvalho de Melo | BTF generation |
 
 If you maintain one of these and want the credit changed, please open an issue.
+
+- `patches/10_enable_susfs_for_kowsu.patch`: from [LuminaireProtocol](https://github.com/chainonyourdoor/LuminaireProtocol) (GPL-3.0-or-later).

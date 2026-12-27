@@ -238,7 +238,7 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 | Root | `BUILD_KSUN_SUSFS` | off | KernelSU-Next with SUSFS |
 | Root | `BUILD_SKSU_SUSFS` | off | SukiSU (`builtin` branch) with SUSFS |
 | Root | `BUILD_FINA_SUSFS` | off | FinaSU with SUSFS |
-| Root | `BUILD_KOWSU` | off | KowSU. Its integration does not support SUSFS, so it is a standalone variant |
+| Root | `BUILD_KOWSU` | off | KowSU: a plain build, plus SUSFS and Compat+SUSFS builds (pinned revision, `KOWSU_SUSFS_REF`) |
 | Root | `MM` | on | All managers: the kernel also accepts the manager apps of the other KernelSU forks (see [All managers](#all-managers)) |
 | Feature | `DROIDSPACES` | on | DroidSpaces container support. When off, the NoDS variants are not built, because they would be identical |
 | Feature | `NH` | on | NetHunter support |

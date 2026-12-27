@@ -54,7 +54,9 @@ BUILD_CONFIGS: Dict[str, List[Dict[str, Any]]] = {
 		config(name="Compat+SukiSU+SUSFS", KSU="SKSU", KSU_COMPAT="true", KSU_SUSFS="true")
 	],
 	"BUILD_KOWSU": [
-		config(name="KowSU", KSU="KOWSU")
+		config(name="KowSU", KSU="KOWSU"),
+		config(name="KowSU+SUSFS", KSU="KOWSU", KSU_SUSFS="true"),
+		config(name="Compat+KowSU+SUSFS", KSU="KOWSU", KSU_COMPAT="true", KSU_SUSFS="true")
 	],
 	"BUILD_RKSU_SUSFS": [
 		config(name="RKSU+SUSFS", KSU="RKSU", KSU_SUSFS="true"),

@@ -263,6 +263,20 @@ install_ksu_direct() {
     link_ksu_tree
 }
 
+# KowSU with SUSFS. KOWSU_SUSFS_REF moves the pin; the patch has to fit the revision it names.
+install_kowsu_susfs() {
+    local base="${KSU_GIT_BASE:-https://github.com}" ref="${KOWSU_SUSFS_REF:-5e7d7666c302c8aa4fb2bbfcbde761550f3ec2e2}"
+    rm -rf KernelSU
+    command git clone -q "$base/${KOWSU_REPO:-KOWX712/KernelSU}" KernelSU || { error "Could not clone KowSU"; exit 1; }
+    command git -C KernelSU checkout -q "$ref" || { error "KowSU has no ref '$ref'"; exit 1; }
+    (cd KernelSU && require_patch "$PATCHES_DIR/10_enable_susfs_for_kowsu.patch") || exit 1
+    link_ksu_tree
+    clone_susfs
+    apply_susfs_patches
+    python3 "$WORKDIR/scripts/midorisu/input_hook_compat.py" KernelSU || { error "Input hook compatibility step failed"; exit 1; }
+    susfs_api_check KernelSU
+}
+
 # The KernelSU side of SUSFS and the kernel side have to be of the same SUSFS generation. A fork written for an older or newer
 # SUSFS than the kernel-side patch we apply fails to compile (run 132898631476: MamboSU asked for
 # CMD_SUSFS_HIDE_SUS_MNTS_FOR_ALL_PROCS, which susfs4ksu v2.4.0 renamed ..._FOR_NON_SU_PROCS). This lists the SUSFS commands and

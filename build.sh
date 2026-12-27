@@ -28,10 +28,7 @@ source $WORKDIR/functions.sh
 source $WORKDIR/functions-extra.sh
 
 # Fail fast on incompatible or unconfigured root variants before cloning/building the kernel.
-if [ "${KSU:-}" = "KOWSU" ] && susfs_included; then
-  error "KowSU does not support SUSFS; select KowSU only as a standalone build."
-  exit 1
-fi
+# KowSU+SUSFS has its KernelSU-side patch in patches/ (from LuminaireProtocol); it is written for one KowSU revision.
 
 # sources.json defines the kernel lines and their default sources; stop here, with one line per problem, if it is broken
 validate_source_registry
@@ -234,8 +231,12 @@ if [ "$KSU" = "SKSU" ]; then
   add_multi_managers
 fi
 
-if [ "$KSU" = "KOWSU" ]; then
-  log "KowSU included (SUSFS disabled)"
+if [ "$KSU" = "KOWSU" ] && susfs_included; then
+  log "KowSU included (with SUSFS)"
+  install_kowsu_susfs
+  add_multi_managers
+elif [ "$KSU" = "KOWSU" ]; then
+  log "KowSU included"
   install_ksu "${KOWSU_REPO:-KOWX712/KernelSU}" "${KOWSU_REF:-master}"
 fi
 
