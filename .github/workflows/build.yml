@@ -1,4 +1,6 @@
 name: Kernel Builder
+run-name: >-
+  ${{ inputs.TEST == 'yes' && 'Dry run · ' || '' }}${{ inputs.TODO == 'defconfig' && 'Defconfig · ' || '' }}${{ inputs.KERNEL_VERSION }}${{ inputs.KERNEL_EXACT_VERSION && format(' ({0})', inputs.KERNEL_EXACT_VERSION) || '' }} · ${{ inputs.LTO }} ·${{ inputs.TODO == 'kernel-all' && ' All variants' || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}', inputs.BUILD_VANILLA && ' Vanilla' || '', inputs.BUILD_KSU && ' KSU' || '', inputs.BUILD_KSU_SUSFS && ' KSU+SUSFS' || '', inputs.BUILD_KSUN_SUSFS && ' KSUN' || '', inputs.BUILD_SKSU_SUSFS && ' SukiSU' || '', inputs.BUILD_FINA_SUSFS && ' FinaSU' || '', inputs.BUILD_KOWSU && ' KowSU' || '', inputs.BUILD_BSU_SUSFS && ' BakaSU' || '', inputs.BUILD_MIDORI_SUSFS && ' MidoriSU' || '') }}
 permissions:
   contents: write
   actions: write
@@ -532,6 +534,7 @@ jobs:
     needs: build
     if: ${{ always() && needs.build.result != 'skipped' && github.event.inputs.TODO != 'defconfig' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       TG_BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
     steps:

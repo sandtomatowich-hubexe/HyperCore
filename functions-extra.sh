@@ -168,7 +168,13 @@ install_toolchain() {
         antman)
             CLANG_BIN="$WORKDIR/neutron-clang/bin"
             mkdir -p "$WORKDIR/neutron-clang"
-            (cd "$WORKDIR/neutron-clang" && bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S)
+            # antman sometimes gets no usable reply from GitHub: try three times before giving up
+            local try
+            for try in 1 2 3; do
+                (cd "$WORKDIR/neutron-clang" && bash <(curl -fsSL --retry 3 "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") -S) || true
+                [ -x "$CLANG_BIN/clang" ] && break
+                [ "$try" = 3 ] || { warning "Toolchain download failed (attempt $try of 3); retrying"; sleep $((try * 20)); }
+            done
             TOOLCHAIN_SOURCE="https://github.com/Neutron-Toolchains/antman"
             ;;
         aosp|tarball)
@@ -489,7 +495,9 @@ bakasu_compat() {
 # then trust the official FinaSU manager through the second signature slot in Kbuild.
 # Approach taken from LingLuo17/AnyKernel3 and WildKernels/GKI_KernelSU_SUSFS.
 install_finasu() {
-    local ref="${FINA_REF:-}"
+    # Default: before d98db124, whose path_hide.c needs a SUSFS symbol the kernel-side patch does not have (link error).
+    # Set FINA_REF=main to follow upstream again.
+    local ref="${FINA_REF:-feaa74ea2a33257d9334d0321815d0335580aa40}"
     git clone -q https://github.com/LyraVoid/FinaSU.git KernelSU
     if [ -n "$ref" ]; then git -C KernelSU checkout -q "$ref" || { error "FinaSU has no ref '$ref'"; exit 1; }; fi
     link_ksu_tree
@@ -1270,6 +1278,8 @@ install_midorisu() {
     log "MidoriSU: KowSU base ${base:0:12}"
     rm -rf KernelSU
     command git clone -q "${MIDORI_BASE_URL:-https://github.com/KOWX712/KernelSU}" KernelSU || { error "Could not clone KowSU"; exit 1; }
+    # The pinned base is on no upstream branch any more, so a plain clone does not contain it
+    command git -C KernelSU cat-file -e "$base^{commit}" 2>/dev/null || command git -C KernelSU fetch -q origin "$base" || true
     command git -C KernelSU checkout -q "$base" || { error "KowSU commit $base not found"; exit 1; }
     link_ksu_tree
 

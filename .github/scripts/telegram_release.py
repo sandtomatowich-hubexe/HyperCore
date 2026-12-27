@@ -41,6 +41,10 @@ ZIP = re.compile(r"^(\d+\.\d+\.\d+)-AK3-(.+?)(-ThinLTO|-NoLTO)?-C(\d+)\.zip$")
 LAST_REPLY = {}  # the latest Bot API answer
 
 
+class TopicClosed(Exception):
+    """The topic is closed and cannot be reopened: every further upload would be refused after the whole file is sent."""
+
+
 def call(method, fields, upload=None):
     """POST to the Bot API. Returns (ok, description). A post refused because the topic is closed (nothing was sent) reopens
     the topic and tries once more."""
@@ -49,6 +53,8 @@ def call(method, fields, upload=None):
         topic = {k: fields[k] for k in ("chat_id", "message_thread_id")}
         if _request("reopenForumTopic", topic)[0]:
             ok, desc = _request(method, fields, upload)
+        if not ok and "TOPIC_CLOSED" in desc:
+            raise TopicClosed(desc)
     return ok, desc
 
 
@@ -729,6 +735,10 @@ def main():
                 failed.append(mask(target))
             elif items:
                 close_topic()
+        except TopicClosed as e:
+            print(f"::error::The topic of {mask(target)} is closed and could not be reopened ({e}); no more uploads to it. "
+                  "Reopen it, or give the bot the 'Manage topics' admin right, then re-run this job.")
+            failed.append(mask(target))
         finally:
             _CURRENT = None
         if n < len(targets):

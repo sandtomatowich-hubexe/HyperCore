@@ -300,6 +300,9 @@ if [ "$KSU" = "KSU" ]; then
     git clone "https://github.com/tiann/KernelSU" && echo "[+] Repository cloned."
     # KSU_REF pins KernelSU to a commit, tag or branch. Upstream main moves fast and the KernelSU patches below are written
     # against one revision of it, so pin it when a new upstream commit makes a patch stop applying.
+    # Default: the last upstream commit before 28e7f5ed changed selinux_hide.c, which susfs4ksu's patch does not fit yet.
+    # Set the repository variable KSU_REF=main to follow upstream again.
+    KSU_REF="${KSU_REF:-a142d89611cdc1accbb633da050fee30673f4a2b}"
     if [ -n "${KSU_REF:-}" ]; then
       git -C KernelSU checkout -q "$KSU_REF" && echo "[+] KernelSU pinned to $KSU_REF" || { error "KSU_REF '$KSU_REF' not found in tiann/KernelSU"; exit 1; }
     fi
@@ -319,8 +322,10 @@ if [ "$KSU" = "KSU" ]; then
     git config --global user.name "hypercore-ci"
     git add .
     git commit -m "susfs patch"
+    KSU_PATCHED="$(git rev-parse HEAD)"
     cd ..
-    bash "KernelSU/kernel/setup.sh" "main"
+    # setup.sh checks out what it is given; "main" would drop the pin and the commit above
+    bash "KernelSU/kernel/setup.sh" "$KSU_PATCHED"
 
     apply_susfs_patches
 
