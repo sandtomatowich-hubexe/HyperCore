@@ -349,6 +349,29 @@ collect_all_manager_signatures() {
     fi
 }
 
+# BakaSU's own option accepts only BakaSU, official KernelSU and KowSU. Add the other managers' signatures to its list.
+add_bakasu_signatures() {
+    local src="$1/kernel/manager/apk_sign.c" tmp
+    tmp="$(mktemp -d)"; mkdir -p "$tmp/kernel/manager"
+    # The same fixed list the other forks get, then the current release certificates on top
+    sed -n '/^+static const struct manager_signature manager_signatures/,/^+};/s/^+//p' \
+        "$PATCHES_DIR/0001-feat-add-multiple-managers.patch" | sed '/Primary (from Kbuild)/,/},/d' > "$tmp/kernel/manager/manager_hash.h"
+    collect_all_manager_signatures "$tmp"
+    python3 - "$src" "$tmp/kernel/manager/manager_hash.h" <<'PY' || warning "Could not extend BakaSU's manager list"
+import re, sys
+src, header = sys.argv[1], sys.argv[2]
+code = open(src).read()
+found = re.findall(r'\.size\s*=\s*(\w+),\s*\.hash\s*=\s*"([0-9a-f]{64})"', open(header).read())
+marker = "    { EXPECTED_SIZE_KOWX712, EXPECTED_HASH_KOWX712 }, // KOWX712/KernelSU\n"
+if not found or code.count(marker) != 1:
+    sys.exit(1)
+rows = "".join(f'    {{ {size}, "{sha}" }},\n' for size, sha in found)
+open(src, "w").write(code.replace(marker, marker + rows))
+print(f"BakaSU: {len(found)} extra manager signatures added")
+PY
+    rm -rf "$tmp"
+}
+
 add_multi_managers() {
     [ "${MM:-false}" = "true" ] || return 0
     local root; root="$(ksu_root_dir)"
@@ -359,6 +382,7 @@ add_multi_managers() {
         collect_all_manager_signatures "$root"
     elif [ "$KSU" = "BSU" ] && grep -rqs --include='Kconfig*' 'KSU_MULTI_MANAGER_SUPPORT' "$root/kernel"; then
         export MM_KCONFIG=true
+        add_bakasu_signatures "$root"
         log "BakaSU has its own multi-manager option; enabling CONFIG_KSU_MULTI_MANAGER_SUPPORT"
         VARIANT+="+MM"
     else

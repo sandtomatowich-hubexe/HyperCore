@@ -19,6 +19,7 @@ Environment (set by the workflow):
 Bot uploads are limited to 50 MB per file; bigger zips are skipped with a note.
 The token is passed to curl through stdin so it never shows up in a process list.
 """
+import collections.abc
 import functools
 import glob
 import html
@@ -27,7 +28,9 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 LIMIT = 49 * 1024 * 1024
 print = functools.partial(print, flush=True)  # so the CI log shows when each step happened
@@ -38,7 +41,33 @@ ART = E("ARTIFACT_DIR", "release-artifacts")
 ZIP = re.compile(r"^(\d+\.\d+\.\d+)-AK3-(.+?)(-ThinLTO|-NoLTO)?-C(\d+)\.zip$")
 
 
-LAST_REPLY = {}  # the latest Bot API answer
+
+
+class _PerThread(collections.abc.MutableMapping):
+    """A dict with separate contents in each thread, so that parallel uploads do not read each other's replies."""
+    def __init__(self):
+        self._local = threading.local()
+
+    def _d(self):
+        return self._local.__dict__.setdefault("d", {})
+
+    def __getitem__(self, k):
+        return self._d()[k]
+
+    def __setitem__(self, k, v):
+        self._d()[k] = v
+
+    def __delitem__(self, k):
+        del self._d()[k]
+
+    def __iter__(self):
+        return iter(self._d())
+
+    def __len__(self):
+        return len(self._d())
+
+
+LAST_REPLY = _PerThread()  # the latest Bot API answer
 
 
 class TopicClosed(Exception):
@@ -518,24 +547,29 @@ def stage_uploads(zips, chat):
     TELEGRAM_PRE_UPLOAD=false turns it off."""
     if (E("TELEGRAM_PRE_UPLOAD") or "").lower() == "false":
         return
-    for i, z in enumerate(zips):
-        if i:
-            time.sleep(1)  # stay under the per-chat rate limit
-        if z in STAGED:
-            continue
+    def one(z):
         LAST_REPLY.clear()
         fields = {"chat_id": chat, "disable_notification": "true"}
-        if chat == common()["chat_id"]:
-            fields = common({"disable_notification": "true"})  # same topic as the real post, not General
+        if chat == first["chat_id"]:
+            fields = dict(first, disable_notification="true")  # same topic as the real post, not General
         ok, desc = call("sendDocument", fields, ("document", z))
+        wait = (LAST_REPLY.get("parameters") or {}).get("retry_after")
+        if not ok and wait:  # rate limited: wait as told, then try once more
+            time.sleep(int(wait) + 1)
+            LAST_REPLY.clear()
+            ok, desc = call("sendDocument", fields, ("document", z))
         msg = LAST_REPLY.get("result") or {}
         file_id = (msg.get("document") or {}).get("file_id")
         if not (ok and file_id):
             print(f"::warning::could not pre-upload {os.path.basename(z)} ({desc})")
-            continue
+            return
         STAGED[z] = file_id
         print(f"{time.strftime('%H:%M:%S')} uploaded {os.path.basename(z)}")
         call("deleteMessage", {"chat_id": chat, "message_id": str(msg.get("message_id", ""))})
+
+    first = common()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(one, [z for z in zips if z not in STAGED]))
 
 
 def send_rich_group(items, silent, styled=True):

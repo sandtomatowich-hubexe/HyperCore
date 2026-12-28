@@ -28,7 +28,7 @@ source $WORKDIR/functions.sh
 source $WORKDIR/functions-extra.sh
 
 # Fail fast on incompatible or unconfigured root variants before cloning/building the kernel.
-# KowSU+SUSFS has its KernelSU-side patch in patches/ (from LuminaireProtocol); it is written for one KowSU revision.
+# KowSU+SUSFS has its KernelSU-side patch in patches/; it is written for one KowSU revision.
 
 # sources.json defines the kernel lines and their default sources; stop here, with one line per problem, if it is broken
 validate_source_registry
@@ -372,6 +372,14 @@ if [ "${TODO:-kernel}" = "kernel" ]; then
   SUFFIX="${RUN_NUM}-${LATEST_COMMIT_HASH}"
   config --set-str CONFIG_LOCALVERSION "-${IDENT_RELEASE_SUFFIX}"
   config --disable CONFIG_LOCALVERSION_AUTO
+  # /proc/version carries the compiler string. Neutron puts two long repository URLs in it; stock has none.
+  # HyperOS may fail to read such a line ("Kernel version: Unavailable"), so drop the URL groups.
+  if grep -qF '"${CC_VERSION}, ${LD_VERSION}"' "$KSRC/scripts/mkcompile_h"; then
+    sed -i 's|"${CC_VERSION}, ${LD_VERSION}"|"$(echo "${CC_VERSION}, ${LD_VERSION}" \| sed -E "s# \\(https?://[^)]*\\)##g")"|' "$KSRC/scripts/mkcompile_h"
+    log "Compiler string: repository URLs removed"
+  else
+    warning "scripts/mkcompile_h has an unexpected layout; compiler string left as it is"
+  fi
   sed -i 's/echo "+"/# echo "+"/g' scripts/setlocalversion
 fi
 
