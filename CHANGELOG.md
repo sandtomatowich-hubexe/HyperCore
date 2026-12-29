@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Multi-manager now applies to KernelSU-Next (upstream moved its key list to Kbuild) and to FinaSU (was never applied). On FinaSU the added managers are trusted without opting in.
+- KernelSU+SUSFS builds again: KernelSU moved to `a3958a6a`, and SUSFS for 6.1 is pinned to `8e40074a` so the pair stays matched.
+- Extra patches: DS4 Clones, Boeffla Wakelock Blocker and the sss governor (from LuminaireProtocol; on with `EXTRA_PATCHES=all`).
 - Tidier repository root: the JSON registries moved to `data/`, the reference documents to `docs/`.
 - Boot verified on Poco X6 Pro: the default 6.1 source (`android14-6.1-lts`), tested up to Linux 6.1.196.
 - Telegram: buttons read "<name> Manager <version> (<driver version>/<uapi>)" with the real driver version; Compat builds

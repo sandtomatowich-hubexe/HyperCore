@@ -7,7 +7,7 @@ SOURCES_PY="${SOURCES_PY:-${WORKDIR:-.}/py/sources.py}"
 
 # Pinned SUSFS commit per kernel line, optional. Not part of the source registry.
 declare -A GKI_SUSFS_COMMIT=(
-#  ["6.1"]="153f88df3be2501d2d33364f8fe05247aecb3cef"
+  ["6.1"]="8e40074a7961d44c71500c46957352da448a2030"
 #  ["6.6"]="3f0b811b2e105afd8dc858cd71389090e01f404b"
 #  ["6.12"]="fb58aef70a9c2aca8f0f85fba14017af94c4e789"
 )

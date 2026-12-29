@@ -159,12 +159,12 @@ class Pins(unittest.TestCase):
         self.d = Path(tempfile.mkdtemp(prefix="hc-pin-"))
         self.origin, self.ids = fake_susfs(self.d)
 
-    def clone(self, pin):
+    def clone(self, pin, line="6.1"):
         work = self.d / "work"
         if work.exists():
             subprocess.run(f"rm -rf {work}", shell=True)
         return sh('clone_susfs; git -C "$SUSFS_DIR" rev-parse HEAD', SUSFS_URL=str(self.origin), SUSFS_BRANCH="gki-android14-6.1",
-                  SUSFS_DIR=str(work), KERNEL_VERSION="6.1", SUSFS_COMMIT=pin)
+                  SUSFS_DIR=str(work), KERNEL_VERSION=line, SUSFS_COMMIT=pin)
 
     def test_a_plain_commit_pin_still_works(self):
         r = self.clone(self.ids[0])
@@ -185,7 +185,8 @@ class Pins(unittest.TestCase):
         self.assertIn("does not name a commit", r.stdout + r.stderr)
 
     def test_no_pin_takes_the_tip(self):
-        self.assertEqual(self.clone("").stdout.strip().splitlines()[-1], self.ids[2])
+        # 6.6 has no default pin (GKI_SUSFS_COMMIT); 6.1 does
+        self.assertEqual(self.clone("", line="6.6").stdout.strip().splitlines()[-1], self.ids[2])
 
 
 class ForkPins(unittest.TestCase):

@@ -4,8 +4,9 @@
 Usage: all_managers.py KSU_TREE HEADER
 
 HEADER holds manager_signatures[] entries (the fixed list plus current release certificates). Handles the SukiSU
-(apk_sign_keys[] table), BakaSU (table guarded by KSU_MULTI_MANAGER_SUPPORT, plus the KernelSU-Next ioctls) and
-KernelSU-Next (single check) layouts. Exits 1 and changes nothing if the tree matches none of them."""
+(apk_sign_keys[] table), FinaSU (the same, with a trusted flag per row), BakaSU (table guarded by
+KSU_MULTI_MANAGER_SUPPORT, plus the KernelSU-Next ioctls) and KernelSU-Next (KSU_NEXT_MANAGER_LIST in Kbuild, or the
+older single check) layouts. Exits 1 and changes nothing if the tree matches none of them."""
 import pathlib
 import re
 import sys
@@ -38,10 +39,13 @@ def main(tree, header):
     sigs = signatures(pathlib.Path(header))
     rows = "".join(f'    {{ {size}, "{sha}" }},\n' for size, sha in sigs)
     out = {}
+    kbuild = kernel / "Kbuild"
+    build = kbuild.read_text() if kbuild.is_file() else ""
     bakasu = "    { EXPECTED_SIZE_KOWX712, EXPECTED_HASH_KOWX712 }, // KOWX712/KernelSU\n"
     single = "\treturn check_v2_signature(path, EXPECTED_MANAGER_SIZE, EXPECTED_MANAGER_HASH);\n"
     table = re.search(r"\}\s*apk_sign_keys\[\]\s*=\s*\{.*?\n(?=\};)", code, re.S)
 
+    finasu = re.compile(r"static apk_sign_key_t apk_sign_keys\[\]\s*=\s*\{.*?\n(?=\};)", re.S)
     if bakasu in code:
         out[apk] = replace_once(code, bakasu, bakasu + rows)
         dispatch = kernel / "supercall" / "dispatch.c"
@@ -51,11 +55,25 @@ def main(tree, header):
                                  ("    // downstream begin", "compat_table.c")):
                 text = replace_once(text, anchor, (HERE / "bakasu" / name).read_text().rstrip("\n"))
             out[dispatch] = text
+    elif "APK_SIGN_FLAG_TRUSTED" in code and finasu.search(code):
+        # FinaSU: the preset managers are listed but not trusted, and the first row that matches wins
+        def trust(found):
+            body = found.group(0).replace(', 0, "', ', APK_SIGN_FLAG_TRUSTED, "')
+            new = "".join(f'    {{ {size}, "{sha}", APK_SIGN_FLAG_TRUSTED, "extra" }},\n'
+                          for size, sha in sigs if sha not in body)
+            body = body.rstrip()
+            return body + ("" if body.endswith((",", "{", "#endif")) else ",") + "\n" + new
+        out[apk] = finasu.sub(trust, code)
     elif table:
         body = table.group(0).rstrip()
         if not body.endswith((",", "{")):  # the last entry may lack a trailing comma, possibly before a comment
             body = re.sub(r"\}(?=[ \t]*(//[^\n]*|/\*[^\n]*\*/)?$)", "},", body)
         out[apk] = code[:table.start()] + body + "\n" + rows + code[table.end():]
+    elif "KSU_NEXT_MANAGER_LIST" in code and (found := re.search(r"^(KSU_NEXT_MANAGER_LIST :?= *)(\S+)$", build, re.M)):
+        # "size:hash,size:hash"; the size is read as hexadecimal
+        have = found.group(2)
+        extra = [f"{int(size, 0):#x}:{sha}" for size, sha in sigs if sha not in have]
+        out[kbuild] = build[:found.start(2)] + ",".join([have, *extra]) + build[found.end(2):]
     elif single in code:
         checks = "".join(f'\t\t|| check_v2_signature(path, {size}, "{sha}")\n' for size, sha in sigs)
         out[apk] = replace_once(code, single, single.rstrip(";\n") + "\n" + checks + "\t\t;\n")

@@ -288,6 +288,7 @@ if [ "$KSU" = "FINA" ]; then
   install_finasu
   clone_susfs
   apply_susfs_patches
+  add_multi_managers
 fi
 
 if [ "$KSU" = "KSU" ]; then
@@ -301,9 +302,9 @@ if [ "$KSU" = "KSU" ]; then
     git clone "https://github.com/tiann/KernelSU" && echo "[+] Repository cloned."
     # KSU_REF pins KernelSU to a commit, tag or branch. Upstream main moves fast and the KernelSU patches below are written
     # against one revision of it, so pin it when a new upstream commit makes a patch stop applying.
-    # Default: the last upstream commit before 28e7f5ed changed selinux_hide.c, which susfs4ksu's patch does not fit yet.
+    # Default: a3958a6a, the revision susfs4ksu 8e40074a (GKI_SUSFS_COMMIT in functions.sh) was written for. Move both together.
     # Set the repository variable KSU_REF=main to follow upstream again.
-    KSU_REF="${KSU_REF:-a142d89611cdc1accbb633da050fee30673f4a2b}"
+    KSU_REF="${KSU_REF:-a3958a6a5f0349feda5ee86e65cc95ad62e55f20}"
     if [ -n "${KSU_REF:-}" ]; then
       git -C KernelSU checkout -q "$KSU_REF" && echo "[+] KernelSU pinned to $KSU_REF" || { error "KSU_REF '$KSU_REF' not found in tiann/KernelSU"; exit 1; }
     fi

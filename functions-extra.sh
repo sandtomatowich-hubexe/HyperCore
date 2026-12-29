@@ -1235,8 +1235,8 @@ enforce_source_gate() {
         || { error "Kernel source $KERNEL_VERSION is not allowed for this device, see the problems above"; exit 1; }
 }
 
-# Extra patches taken from dikafarabian/workbench (patches/extra/6.1). Off unless EXTRA_PATCHES is "all" or a comma
-# separated list of: bore le9uo kcompressd reflex adios fixmap. Each is optional: one that does not apply is skipped.
+# Extra patches taken from dikafarabian/workbench (patches/extra/6.1); ds4, boeffla and sss from LuminaireProtocol. Off unless EXTRA_PATCHES is "all" or a comma
+# separated list of: bore le9uo kcompressd reflex adios fixmap ds4 boeffla sss. Each is optional: one that does not apply is skipped.
 # bbrv3 in that list also tries workbench's android14-6.1-lts backport when no other BBRv3 patch applied.
 extra_wanted() {
     local list=",${EXTRA_PATCHES:-},"
@@ -1266,6 +1266,9 @@ kcompressd|Kcompressd 0.5|KCOMPRESSD CRYPTO_LZ4HC
 reflex|Reflex 0.4.0|CPU_FREQ_GOV_REFLEX
 adios|ADIOS 3.3.0|MQ_IOSCHED_ADIOS
 fixmap|Fixmap revert|
+ds4|DS4 Clones|
+boeffla|Boeffla Wakelock Blocker|BOEFFLA_WL_BLOCKER
+sss|sss Governor|CPU_FREQ_GOV_SSS
 LIST
     if extra_wanted bbrv3 && [ -z "${BBRV3_VERSION:-}" ] && [ "${KERNEL_BRANCH:-}" = "android14-6.1-lts" ] \
         && patch_applies "$dir/bbrv3-lts.patch" && apply_optional_patch_file "$dir/bbrv3-lts.patch"; then
