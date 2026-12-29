@@ -25,7 +25,7 @@ echo "count=$(wc -l < "$2/extra-patches.txt") bbr=${BBRV3_VERSION:-} skipped=$(c
             (Path(tmp) / "patches").symlink_to(ROOT / "patches")
             out = subprocess.run(["bash", "-c", script, "x", str(ROOT), tmp], capture_output=True, text=True, check=True).stdout
         self.assertNotIn("MISSING", out)
-        self.assertIn("count=9 bbr=workbench backport skipped=", out.strip())
+        self.assertIn("count=10 bbr=workbench backport skipped=", out.strip())
         self.assertTrue(out.strip().endswith("skipped="))
 
 

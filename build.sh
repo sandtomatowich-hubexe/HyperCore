@@ -161,6 +161,7 @@ fi
 
 apply_bbrv3
 apply_extra_patches
+apply_brutal
 
 
 # GitHub sometimes answers with an error page; retry, and never hand that to patch as if it were one

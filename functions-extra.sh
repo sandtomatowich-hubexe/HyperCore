@@ -1236,7 +1236,7 @@ enforce_source_gate() {
 }
 
 # Extra patches taken from dikafarabian/workbench (patches/extra/6.1); ds4, boeffla and sss from LuminaireProtocol. Off unless EXTRA_PATCHES is "all" or a comma
-# separated list of: bore le9uo kcompressd reflex adios fixmap ds4 boeffla sss. Each is optional: one that does not apply is skipped.
+# separated list of: bore le9uo kcompressd reflex adios fixmap ds4 boeffla sss bypass brutal. Each is optional: one that does not apply is skipped.
 # bbrv3 in that list also tries workbench's android14-6.1-lts backport when no other BBRv3 patch applied.
 extra_wanted() {
     local list=",${EXTRA_PATCHES:-},"
@@ -1269,6 +1269,7 @@ fixmap|Fixmap revert|
 ds4|DS4 Clones|
 boeffla|Boeffla Wakelock Blocker|BOEFFLA_WL_BLOCKER
 sss|sss Governor|CPU_FREQ_GOV_SSS
+bypass|Bypass Charging (EVONIX, Duchamp)|EVONIX_OEM_BYPASS
 LIST
     if extra_wanted bbrv3 && [ -z "${BBRV3_VERSION:-}" ] && [ "${KERNEL_BRANCH:-}" = "android14-6.1-lts" ] \
         && patch_applies "$dir/bbrv3-lts.patch" && apply_optional_patch_file "$dir/bbrv3-lts.patch"; then
@@ -1277,6 +1278,47 @@ LIST
         # BBRv3 did go in after all, so the bundled patch is not "skipped"
         sed -i '/^bbrv3\.patch$/d' "$WORKDIR/optional-skipped-patches.txt" 2>/dev/null || true
     fi
+}
+
+# TCP Brutal (apernet), built in from a pinned revision. Registered next to BBR, never the default: an application
+# has to select it with TCP_CONGESTION and set its own rate. Upstream's repository LICENSE is GPL-3.0.
+BRUTAL_PIN=926915970780324448f7d37f502be2fba20e89f3
+
+apply_brutal() {
+    extra_wanted brutal || return 0
+    kernel_version_eq "$KERNEL_VERSION" "6.1" || return 0
+    local tmp="${TMPDIR:-/tmp}/tcp-brutal" d="$KSRC/net/ipv4/brutal"
+    rm -rf "$tmp"
+    command git init -q "$tmp"
+    command git -C "$tmp" fetch -q --depth=1 https://github.com/apernet/tcp-brutal "$BRUTAL_PIN" \
+        && command git -C "$tmp" checkout -q FETCH_HEAD \
+        || { error "Could not download TCP Brutal $BRUTAL_PIN"; exit 1; }
+    mkdir -p "$d"
+    cp "$tmp"/brutal.h "$tmp"/brutal_cc.c "$tmp"/brutal_sockopt.c "$tmp"/brutal_rules.c "$d/"
+    cat > "$d/Kconfig" <<'EOT'
+config TCP_CONG_BRUTAL
+	bool "TCP Brutal congestion control"
+	depends on TCP_CONG_ADVANCED
+	help
+	  Fixed-rate congestion control from the Hysteria project. Applications
+	  select it per socket. Do not use it as the system default.
+EOT
+    cat > "$d/Makefile" <<'EOT'
+obj-$(CONFIG_TCP_CONG_BRUTAL) += brutal.o
+brutal-objs := brutal_cc.o brutal_sockopt.o brutal_rules.o
+# BBRv3 replaces the min_tso_segs hook with tso_segs
+ifneq ($(shell grep -Eq '\(\*tso_segs\)\(struct sock \*sk, [a-z0-9_ ]+ mss_now\)' $(srctree)/include/net/tcp.h && echo y),)
+ccflags-y += -DBRUTAL_HAVE_TSO_SEGS
+endif
+EOT
+    grep -qF 'source "net/ipv4/brutal/Kconfig"' "$KSRC/net/ipv4/Kconfig" \
+        || sed -i '/^config TCP_MD5SIG$/i source "net/ipv4/brutal/Kconfig"\n' "$KSRC/net/ipv4/Kconfig"
+    grep -qF 'source "net/ipv4/brutal/Kconfig"' "$KSRC/net/ipv4/Kconfig" \
+        || { error "TCP Brutal: net/ipv4/Kconfig anchor not found"; exit 1; }
+    echo 'obj-$(CONFIG_TCP_CONG_BRUTAL) += brutal/' >> "$KSRC/net/ipv4/Makefile"
+    echo "TCP Brutal" >> "$WORKDIR/extra-patches.txt"
+    EXTRA_SYMBOLS+=" TCP_CONG_BRUTAL"
+    success "TCP Brutal added"
 }
 
 enable_extra_configs() {
