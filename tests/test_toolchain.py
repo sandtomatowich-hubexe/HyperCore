@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("tc", ROOT / "py" / "toolchain.py")
 tc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tc)
-REG = json.loads((ROOT / "toolchains.json").read_text())
+REG = json.loads((ROOT / "data" / "toolchains.json").read_text())
 
 
 class Registry(unittest.TestCase):

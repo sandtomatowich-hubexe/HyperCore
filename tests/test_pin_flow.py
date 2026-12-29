@@ -34,7 +34,7 @@ def releases_file(directory, line_version="6.1.106", extra=None):
 
 def gkid_registry(mutate=None):
     """A copy of the registry with the device source as the 6.1 default."""
-    d = json.loads((ROOT / "sources.json").read_text())
+    d = json.loads((ROOT / "data" / "sources.json").read_text())
     d["sources"]["gkid-duchamp-6.1"]["default_for_line"] = True
     d["sources"]["aosp-ack-6.1"]["default_for_line"] = False
     if mutate:

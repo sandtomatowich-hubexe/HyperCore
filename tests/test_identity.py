@@ -22,7 +22,7 @@ def load(name, path):
 
 idn = load("idn", "py/identity.py")
 brand = load("brand", "scripts/anykernel/brand.py")
-CFG = json.loads((ROOT / "build-identity.json").read_text())
+CFG = json.loads((ROOT / "data" / "build-identity.json").read_text())
 TS = "Thu Nov 26 01:33:39 UTC 2026"
 EXPECTED_BANNER = ' _  _ __   __ ___  ___ ___   ___  ___  ___  ___\n| || |\\ \\ / /| _ \\| __| _ \\ / __|/ _ \\| _ \\| __|\n| __ | \\ V / |  _/| _||   /| (__| (_) |   /| _|\n|_||_|  |_|  |_|  |___|_|_\\ \\___|\\___/|_|_\\|___|\n\n           Android Kernel Engineering\n\n------------------------------------------------\n  Kernel  : 6.1.193-android14-11-HyperCore\n  Device  : DUCHAMP\n  Builder : Sep @ MqDeadline\n------------------------------------------------\n\n#1 Thu Nov 26 01:33:39 UTC 2026\n'
 
@@ -295,8 +295,8 @@ class Pipeline(unittest.TestCase):
         self.w = Path(tempfile.mkdtemp(prefix="hc-id-"))
         (self.w / "py").symlink_to(ROOT / "py")
         (self.w / "scripts").symlink_to(ROOT / "scripts")
-        (self.w / "sources.json").write_bytes((ROOT / "sources.json").read_bytes())
-        (self.w / "build-identity.json").write_bytes((ROOT / "build-identity.json").read_bytes())
+        (self.w / "sources.json").write_bytes((ROOT / "data" / "sources.json").read_bytes())
+        (self.w / "build-identity.json").write_bytes((ROOT / "data" / "build-identity.json").read_bytes())
         (self.w / "ksrc").mkdir()
         (self.w / "artifacts").mkdir()
         (self.w / "summary.md").write_text("")

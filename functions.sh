@@ -2,7 +2,7 @@
 
 # Kernel lines, their Android release, KMI branch, SUSFS branch and default source now live in sources.json
 # (schema and procedure for adding a source: SOURCES.md). The functions below only read it, through py/sources.py.
-SOURCES_REGISTRY="${SOURCES_REGISTRY:-${WORKDIR:-.}/sources.json}"
+SOURCES_REGISTRY="${SOURCES_REGISTRY:-${WORKDIR:-.}/data/sources.json}"
 SOURCES_PY="${SOURCES_PY:-${WORKDIR:-.}/py/sources.py}"
 
 # Pinned SUSFS commit per kernel line, optional. Not part of the source registry.

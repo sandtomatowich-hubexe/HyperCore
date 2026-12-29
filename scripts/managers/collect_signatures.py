@@ -83,7 +83,7 @@ def add_entries(path, entries):
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--into", required=True)
-    ap.add_argument("--registry", default=str(ROOT / "managers.json"))
+    ap.add_argument("--registry", default=str(ROOT / "data" / "managers.json"))
     ap.add_argument("--report")
     ap.add_argument("--only", default="")
     a = ap.parse_args(argv[1:])

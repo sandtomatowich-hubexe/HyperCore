@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tidier repository root: the JSON registries moved to `data/`, the reference documents to `docs/`.
 - Boot verified on Poco X6 Pro: the default 6.1 source (`android14-6.1-lts`), tested up to Linux 6.1.196.
 - Telegram: buttons read "<name> Manager <version> (<driver version>/<uapi>)" with the real driver version; Compat builds
   have their own message; files are in the same manager order everywhere; new manager links.

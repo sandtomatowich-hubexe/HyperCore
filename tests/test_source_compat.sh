@@ -13,7 +13,7 @@ pass=0; fail=0
 
 # The comparison needs both sides. If the frozen baseline (or the registry) is missing, say so once and stop, instead
 # of letting every scenario fail for the same reason.
-for required in tests/legacy/legacy_source_functions.sh sources.json py/sources.py functions.sh functions-extra.sh; do
+for required in tests/legacy/legacy_source_functions.sh data/sources.json py/sources.py functions.sh functions-extra.sh; do
     if [ ! -f "$ROOT/$required" ]; then
         echo "MISSING: $required. The compatibility test cannot compare old and new behavior without it." >&2
         echo "         Restore it (the frozen pre-registry code is tests/legacy/legacy_source_functions.sh) and run again." >&2
@@ -23,7 +23,7 @@ done
 
 # The frozen code defaults 6.1 to the device source, so compare against a registry copy that does the same.
 REG="$(mktemp)"; trap 'rm -f "$REG"' EXIT
-python3 - "$ROOT/sources.json" "$REG" <<'PY'
+python3 - "$ROOT/data/sources.json" "$REG" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 d["sources"]["gkid-duchamp-6.1"]["default_for_line"] = True
@@ -151,7 +151,7 @@ expect_line "KERNEL_BRANCH_NH overrides 6.1 with NetHunter"  "OVER=[6.1]"  "$(ov
 
 # A broken registry stops the build early with an actionable message
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-sed 's#"repo": "https://android.googlesource.com/kernel/common"#"repo": "ftp://nope"#' "$ROOT/sources.json" > "$tmp/sources.json"
+sed 's#"repo": "https://android.googlesource.com/kernel/common"#"repo": "ftp://nope"#' "$ROOT/data/sources.json" > "$tmp/sources.json"
 out="$(env -i PATH="$PATH" WORKDIR="$ROOT" SOURCES_REGISTRY="$tmp/sources.json" bash -c '
     source "$WORKDIR/functions.sh"; validate_source_registry; echo "EXIT=$?"' 2>&1)"
 expect_line "broken registry: names the exact field" "sources.aosp-ack-5.10.repo" "$out"

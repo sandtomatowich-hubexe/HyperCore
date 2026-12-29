@@ -32,7 +32,7 @@ def gkid_default(d):
 
 
 def data():
-    return gkid_default(json.loads((ROOT / "sources.json").read_text(encoding="utf-8")))
+    return gkid_default(json.loads((ROOT / "data" / "sources.json").read_text(encoding="utf-8")))
 
 
 def problems(mutate):

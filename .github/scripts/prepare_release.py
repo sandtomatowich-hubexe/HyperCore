@@ -223,7 +223,7 @@ def build_release_body():
 - NoMount: {status_map.get(inputs['nm'], 'Disabled')}
 
 > [!Important]
-> These are **GKI** kernels, not custom kernels. **GKI compatibility does not guarantee device compatibility.** Sharing a Linux version and Android release with a device does not make a kernel verified for it. Check the device-specific verification status in the [source registry documentation](https://github.com/{repo}/blob/HEAD/SOURCES.md#duchamp-compatibility) and the *Device status* line of the build summary before you flash.
+> These are **GKI** kernels, not custom kernels. **GKI compatibility does not guarantee device compatibility.** Sharing a Linux version and Android release with a device does not make a kernel verified for it. Check the device-specific verification status in the [source registry documentation](https://github.com/{repo}/blob/HEAD/docs/SOURCES.md#duchamp-compatibility) and the *Device status* line of the build summary before you flash.
 
 ## 🧭 Which variant should I flash?
 

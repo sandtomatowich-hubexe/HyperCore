@@ -23,7 +23,7 @@ class Work(unittest.TestCase):
         for d in ("artifacts", "out", "ksrc/net/ipv4", ".github"):
             (self.w / d).mkdir(parents=True)
         (self.w / ".github" / "scripts").symlink_to(ROOT / ".github" / "scripts")
-        (self.w / "patch-compat.json").write_bytes((ROOT / "patch-compat.json").read_bytes())
+        (self.w / "patch-compat.json").write_bytes((ROOT / "data" / "patch-compat.json").read_bytes())
         (self.w / "summary.md").write_text("")
         (self.w / "tree").mkdir()
         (self.w / "tree" / "f.txt").write_text("a\nb\nc\nd\ne\nf\n")
@@ -218,7 +218,7 @@ class Compatibility(Work):
         spec = importlib.util.spec_from_file_location("pc", ROOT / ".github/scripts/patch_compat.py")
         pc = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(pc)
-        manifest = json.loads((ROOT / "patch-compat.json").read_text())
+        manifest = json.loads((ROOT / "data" / "patch-compat.json").read_text())
         chk = lambda n, v: pc.check(n, v, manifest)[0]
         self.assertEqual(chk("001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch", "6.12.1"), "incompatible")
         self.assertEqual(chk("001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch", "6.1.193"), "unverified")
@@ -228,12 +228,12 @@ class Compatibility(Work):
         self.assertEqual(chk("not-a-patch.patch", "6.1.193"), "unlisted")
 
     def test_nothing_in_the_manifest_claims_a_verification_that_no_build_made(self):
-        manifest = json.loads((ROOT / "patch-compat.json").read_text())
+        manifest = json.loads((ROOT / "data" / "patch-compat.json").read_text())
         for name, entry in manifest["patches"].items():
             self.assertEqual(entry["verified_versions"], [], name)
 
     def test_every_listed_patch_exists_in_the_repository(self):
-        manifest = json.loads((ROOT / "patch-compat.json").read_text())
+        manifest = json.loads((ROOT / "data" / "patch-compat.json").read_text())
         have = {p.name for p in ROOT.rglob("*.patch")}
         for name in manifest["patches"]:
             self.assertIn(name, have, name)

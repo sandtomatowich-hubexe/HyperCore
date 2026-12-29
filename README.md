@@ -198,7 +198,7 @@ works.
    | `BSU_REF`, `KSUN_REF`, `KSUN_REPO`, `FINA_REF` | Pin another root fork to a branch, tag or repository |
    | `BBRV3_BACKPORT_URL` | Patch repository searched for an adapted BBRv3 backport when the bundled `bbrv3.patch` does not apply. Default `https://github.com/WildKernels/kernel_patches`; `none` turns the search off. See [Optional patches](#optional-patches) |
    | `RKSU_REPO`, `RKSU_REF`, `MAMBOSU_REPO`, `MAMBOSU_REF` | Optional. Override the repository or branch of RKSU (default `rsuntk/KernelSU`) and MamboSU (default `hzzmonetvn/MamboSU`). Without `_REF` the branch is looked up in the repository; a `_REF` that does not exist stops the build and lists the branches that do. Empty means the default |
-   | `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST`, `HYPERCORE_KMI_GENERATION`, `HYPERCORE_COMMUNITY_URL` | Override the matching field of `build-identity.json`. See [Kernel identity](#kernel-identity) |
+   | `HYPERCORE_BRAND`, `HYPERCORE_BUILD_USER`, `HYPERCORE_BUILD_HOST`, `HYPERCORE_KMI_GENERATION`, `HYPERCORE_COMMUNITY_URL` | Override the matching field of `data/build-identity.json`. See [Kernel identity](#kernel-identity) |
    | `MIDORISU_BASE_REF`, `MIDORISU_REF`, `MIDORISU_SUSFS_COMMIT` | Replace MidoriSU's pinned KowSU base, midori01 commit and SUSFS commit. The three only work as a matching set |
    | `BUILD_RKSU_SUSFS`, `BUILD_MAMBO_SUSFS` | `true` adds RKSU or MamboSU to a run. Both **do not build currently**. Their manager apps are still handled by multi-manager builds |
    | `MM_RELEASE_SIGNATURES` | `false` keeps the fixed manager list of the multiple-managers patch and does not read the managers' releases. See [All managers](#all-managers) |
@@ -225,7 +225,7 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 | Run | `TEST` | `no` | `yes` skips the compile and produces placeholder zips, to test the pipeline |
 | Run | `CLEAN_LTO_CACHE` | on | Clears the ThinLTO cache to avoid a known `.config` bug |
 | Kernel | `KERNEL_VERSION` | `6.1` | Kernel line: `6.1`, `5.10`, `5.15`, `6.6`, `6.12` or `All` |
-| Kernel | `KERNEL_SOURCE` | empty | Id of a source in `sources.json`. Empty (or `default`) keeps the default source of the line. See [SOURCES.md](SOURCES.md) |
+| Kernel | `KERNEL_SOURCE` | empty | Id of a source in `data/sources.json`. Empty (or `default`) keeps the default source of the line. See [SOURCES.md](docs/SOURCES.md) |
 | Kernel | `KERNEL_EXACT_VERSION` | empty | Pin the Linux version: `6.1.180`, a commit SHA (7 to 40 hex characters), `latest-stable` or `latest-lts` (both scoped to the selected line). Empty keeps the branch default. See [Exact kernel version](#exact-kernel-version) |
 | Kernel | `ALLOW_UNVERIFIED` | off | Lets you choose a source that is not verified for the device. Never unlocks an unsupported source |
 | Kernel | `LTO` | `fullLTO` | `fullLTO`, `thinLTO` or `noneLTO`. Full LTO is the slowest and needs the most RAM |
@@ -254,7 +254,7 @@ timestamp policy.
 You get one clear error on the run page instead of one failure per build job.
 
 **`All` means every kernel line that may be built for the device.** Lines that are unsupported for the device are skipped
-with a warning, so with the default registry `All` builds 6.1 only. See the compatibility policy in [SOURCES.md](SOURCES.md).
+with a warning, so with the default registry `All` builds 6.1 only. See the compatibility policy in [SOURCES.md](docs/SOURCES.md).
 
 ## Kernel source
 
@@ -269,7 +269,7 @@ summary says so explicitly.
 | 6.6 | `android.googlesource.com/kernel/common` | `android15-6.6-lts` |
 | 6.12 | `android.googlesource.com/kernel/common` | `android16-6.12-lts` |
 
-The defaults live in `sources.json` (see [SOURCES.md](SOURCES.md)) and are not hardcoded into the workflow file or the scripts. To use your own source, set
+The defaults live in `data/sources.json` (see [SOURCES.md](docs/SOURCES.md)) and are not hardcoded into the workflow file or the scripts. To use your own source, set
 repository variables. The most specific one wins:
 
 1. `KERNEL_REPO_<base>` and `KERNEL_BRANCH_<base>` for any base, for example `KERNEL_REPO_5_10`.
@@ -293,7 +293,7 @@ repository and branch. The summary also names the registry source and what is kn
 (boot verified, tested up to Linux 6.1.196); the device source is still `needs-verification`. Sources that are unsupported for the device are blocked before any build job starts.
 Setting a repository variable that replaces a source makes it your own source: it is allowed, with a warning, because the
 registry's assessment no longer describes it. Set the repository variable `HYPERCORE_DEVICE` to target another device that
-is configured in `sources.json`.
+is configured in `data/sources.json`.
 
 ## Exact kernel version
 
@@ -332,8 +332,8 @@ requested version. That is the branch state right before the next release was me
 landed for that release. After checkout, `make kernelversion` must report exactly the requested version or the build stops.
 If the version does not exist on the branch, the error names the nearest versions that do.
 
-**Supported versions.** A source in `sources.json` can declare the range of Linux versions it supports and which versions
-were recorded as built or booted (see [SOURCES.md](SOURCES.md)). A version outside the range is refused. A version without a
+**Supported versions.** A source in `data/sources.json` can declare the range of Linux versions it supports and which versions
+were recorded as built or booted (see [SOURCES.md](docs/SOURCES.md)). A version outside the range is refused. A version without a
 record builds, and the summary says that no build was recorded.
 
 **What is recorded.** Every build, with or without an exact version, writes the kernel repository, branch, resolved commit
@@ -344,7 +344,7 @@ and susfs4ksu commit to the job summary, and the release notes show the kernel a
 | Area | Behaviour with an exact version |
 |---|---|
 | SUSFS | The patch matches the susfs4ksu branch tip. For an older release, pin a matching revision with `SUSFS_COMMIT` |
-| Kernel patches (NTSync, DroidSpaces, KernelSU hooks, BBRv3) | Every patch is dry-run against the real source tree before it is applied, and refused when `patch-compat.json` declares it for other kernels than the one being built. A required patch that does not apply is listed in the job summary and, with an exact version, the build then **stops**, so a feature is never silently missing. Set the variable `ALLOW_SKIPPED_PATCHES` to `true` to build without those patches. Optional patches are the exception, see [Optional patches](#optional-patches). No patch is treated as compatible with a kernel version only because it applies to another one |
+| Kernel patches (NTSync, DroidSpaces, KernelSU hooks, BBRv3) | Every patch is dry-run against the real source tree before it is applied, and refused when `data/patch-compat.json` declares it for other kernels than the one being built. A required patch that does not apply is listed in the job summary and, with an exact version, the build then **stops**, so a feature is never silently missing. Set the variable `ALLOW_SKIPPED_PATCHES` to `true` to build without those patches. Optional patches are the exception, see [Optional patches](#optional-patches). No patch is treated as compatible with a kernel version only because it applies to another one |
 | LZ4KD | Needs zram patches for that release in SukiSU_patch; the build stops with a message if they are missing |
 | 6.1 | Built from the device repository, so only releases present in its history exist, and older ones may predate its device patches |
 | Other lines | Android Common Kernel history; the first fetch is larger than a normal clone |
@@ -353,7 +353,7 @@ Default builds (empty `KERNEL_EXACT_VERSION`) behave exactly as before: skipped 
 
 ## Toolchain
 
-The `TOOLCHAIN` input picks the compiler. The choices live in [`toolchains.json`](toolchains.json); the first job refuses a
+The `TOOLCHAIN` input picks the compiler. The choices live in [`data/toolchains.json`](data/toolchains.json); the first job refuses a
 choice that has no entry for a selected kernel line, before any build job starts.
 
 | Id | Compiler | How it is installed |
@@ -362,7 +362,7 @@ choice that has no entry for a selected kernel line, before any build job starts
 | `aosp` | AOSP clang of the kernel line | One Android prebuilt per line from `android.googlesource.com`, pinned to an immutable AOSP tag so the build is reproducible |
 
 `aosp` has an entry for 6.1 only (`clang-r487747c`, clang 17.0.2, tag `android-14.0.0_r2`), the one pairing that was verified.
-Other lines are refused rather than guessed. To add a line or a compiler, add the entry to `toolchains.json` (kind `tarball`
+Other lines are refused rather than guessed. To add a line or a compiler, add the entry to `data/toolchains.json` (kind `tarball`
 takes a plain URL) and its id to the `TOOLCHAIN` options in `build.yml`; `py/toolchain.py validate` checks the file in CI. After
 installing, the build compares the version clang reports with the one the registry names, and the Telegram message and the
 metadata show the registry name with that version (for example `AOSP Clang 17.0.2`). The rest of the pipeline was written
@@ -371,17 +371,17 @@ against Neutron, so a first build with another compiler is the test of it.
 ## Build timestamp
 
 The kernel build timestamp (`KBUILD_BUILD_TIMESTAMP`, the time in the kernel version line) follows a policy
-([HC-REQ-BUILD-TIMESTAMP-001](build-timestamp.json)). It is resolved before the kernel is compiled; a policy that cannot be
+([HC-REQ-BUILD-TIMESTAMP-001](data/build-timestamp.json)). It is resolved before the kernel is compiled; a policy that cannot be
 resolved stops the build, and the host's current time is never used unless the `build-time` policy is selected.
 
 | Policy | The timestamp is | Stable across equivalent builds |
 |---|---|---|
 | `source-derived` (default) | the commit time of the kernel source, recorded with its revision | yes |
-| `reproducible` | the fixed UTC time in `build-timestamp.json` (`reproducible.timestamp`) | yes |
+| `reproducible` | the fixed UTC time in `data/build-timestamp.json` (`reproducible.timestamp`) | yes |
 | `build-time` | the runner clock, read once when the build is planned | no |
 
 Precedence, highest first: the repository variables `HYPERCORE_TIMESTAMP_POLICY` (and `HYPERCORE_TIMESTAMP` for the fixed
-time of `reproducible`), then `build-timestamp.json`. There is no other source. The value is written in UTC in the format of
+time of `reproducible`), then `data/build-timestamp.json`. There is no other source. The value is written in UTC in the format of
 `date` (`Thu Nov 26 01:33:39 UTC 2026`). An unknown policy, a malformed time, an unsupported zone or format, or
 `HYPERCORE_TIMESTAMP` with another policy is a validation error in the first job.
 
@@ -393,7 +393,7 @@ The release, the builder and the installer banner are set by the [kernel identit
 
 ## Kernel identity
 
-A HyperCore kernel names itself in four places, from one file, [`build-identity.json`](build-identity.json):
+A HyperCore kernel names itself in four places, from one file, [`data/build-identity.json`](data/build-identity.json):
 
 | Where | Value (for the default file) |
 |---|---|
@@ -415,11 +415,11 @@ summary and in the metadata (`installer`), so a leftover is visible rather than 
 ## All managers
 
 With `MM` on, the kernel accepts the manager app of the other KernelSU forks as well as its own. The fixed list of the
-multiple-managers patch is extended at build time: for every manager in [`managers.json`](managers.json) that publishes an APK,
+multiple-managers patch is extended at build time: for every manager in [`data/managers.json`](data/managers.json) that publishes an APK,
 the newest release is downloaded, its signing certificate is read and added to the kernel's list. Nothing is taken from memory:
 the certificate is whatever the manager's own release is signed with. A manager whose release cannot be fetched or read is
 skipped and reported (job summary and the `managers` field of the metadata), never guessed. `MM_RELEASE_SIGNATURES=false` keeps
-the fixed list only. `managers.json` also holds each manager's Telegram channel (`telegram`): KernelSU, KowSU, KernelSU-Next, BakaSU, FinaSU, RKSU and SukiSU
+the fixed list only. `data/managers.json` also holds each manager's Telegram channel (`telegram`): KernelSU, KowSU, KernelSU-Next, BakaSU, FinaSU, RKSU and SukiSU
 are recorded. The root button of a release opens that channel; MidoriSU opens its release page, and the others without a
 channel (MamboSU, WildKSU) their GitHub repository. SukiSU's manager is SukiSU Nova; its signature is read from
 `SukiSU-Nova/SukiSU-Nova` and `SukiSU-Ultra/SukiSU-Ultra`.
@@ -445,11 +445,11 @@ the same core TCP files as a complete one), only after a dry run against this so
 `-lts` source branch and the newest otherwise, and the release notes call it an adaptation. Set the variable to `none` to use
 only the bundled patch.
 
-**Patch compatibility.** `patch-compat.json` records, per patch, its origin, the baseline it was written against and the kernel
+**Patch compatibility.** `data/patch-compat.json` records, per patch, its origin, the baseline it was written against and the kernel
 range and exact Linux versions it is known for. `verified_versions` stays empty until a real build has confirmed a version.
 A patch outside its declared range is refused; a listed patch without a verification for the kernel being built, and a patch
 that is not listed, are applied only after the dry run passes and are counted in the job summary and in
-`patch-compat-report.txt`. See [PATCH_ORIGINS.md](PATCH_ORIGINS.md).
+`patch-compat-report.txt`. See [PATCH_ORIGINS.md](docs/PATCH_ORIGINS.md).
 
 ## Telegram releases
 
@@ -524,10 +524,10 @@ It receives no releases. Without it the target chat is used. If uploading fails,
 | `Committer identity unknown` / `empty ident name ... not allowed` while applying patches | A patch step needs to create a git commit and git has no identity. The build now sets one itself (`ensure_git_identity`). If you still see it, the script that failed was run outside `build.sh` |
 | `latest-lts means Linux X on the 6.1 line, but the selected source does not have it` | The source has not merged that upstream release yet. Pin a version the error lists, or wait for the source to catch up |
 | `Could not read the kernel.org release list` | `latest-*` needs kernel.org. Pin an exact version or commit to build without it |
-| `... is below/above the lowest/highest version ... supports` | The source declares a supported range in `sources.json` and the version is outside it |
-| `... is unsupported for duchamp: ...` | That kernel line has no source that supports the device. See the compatibility table in [SOURCES.md](SOURCES.md) |
+| `... is below/above the lowest/highest version ... supports` | The source declares a supported range in `data/sources.json` and the version is outside it |
+| `... is unsupported for duchamp: ...` | That kernel line has no source that supports the device. See the compatibility table in [SOURCES.md](docs/SOURCES.md) |
 | `Selecting a source that is not verified needs ALLOW_UNVERIFIED=true` | You named a source that nobody has verified for the device. Turn `ALLOW_UNVERIFIED` on if you accept that |
-| `Unknown kernel source '...'. Did you mean ...` | `KERNEL_SOURCE` must be an id listed in `sources.json` for the selected line |
+| `Unknown kernel source '...'. Did you mean ...` | `KERNEL_SOURCE` must be an id listed in `data/sources.json` for the selected line |
 | `Commit '...' does not exist in the history of ...` | The commit is not on the selected source branch, or the SHA is wrong. The message shows the Linux version of the branch tip |
 | `sources.json: ...` | The registry is invalid. Each message names the exact field. Run `python3 py/sources.py validate` |
 | `X does not exist on ... Nearest versions` | That Linux release is not in the branch history. Use one of the versions named in the message |
@@ -554,14 +554,14 @@ failing step in the job page shows a one-line error.
 | `configs/` | Kernel config fragments |
 | `kernel-patches/`, `patches/` | Kernel and root-fork patches |
 | `zram/` | Upgraded LZ4 library and NEON decompressor used by the LZ4KD option |
-| `sources.json`, `SOURCES.md` | The kernel source registry and its documentation |
-| `toolchains.json`, `py/toolchain.py` | The compilers the `TOOLCHAIN` input can select, and their validator |
-| `build-timestamp.json`, `py/build_timestamp.py` | The kernel build timestamp policy, its resolver and the check of the built kernel |
-| `build-identity.json`, `py/identity.py`, `scripts/anykernel/brand.py` | The kernel's release, builder, driver name and installer banner |
-| `managers.json`, `scripts/managers/collect_signatures.py` | The root managers: Telegram channels and the all-managers signatures |
-| `patch-compat.json`, `PATCH_ORIGINS.md`, `.github/scripts/patch_compat.py` | Where each patch comes from and which kernels it is known for |
-| `PROBE.md`, `py/module_probe.py` | The read-only compatibility probe: how a release string interacts with module loading |
-| `MANAGED_SOURCES.md` | Requirements for moving to a HyperCore-managed source (documentation only, nothing created) |
+| `data/sources.json`, `docs/SOURCES.md` | The kernel source registry and its documentation |
+| `data/toolchains.json`, `py/toolchain.py` | The compilers the `TOOLCHAIN` input can select, and their validator |
+| `data/build-timestamp.json`, `py/build_timestamp.py` | The kernel build timestamp policy, its resolver and the check of the built kernel |
+| `data/build-identity.json`, `py/identity.py`, `scripts/anykernel/brand.py` | The kernel's release, builder, driver name and installer banner |
+| `data/managers.json`, `scripts/managers/collect_signatures.py` | The root managers: Telegram channels and the all-managers signatures |
+| `data/patch-compat.json`, `docs/PATCH_ORIGINS.md`, `.github/scripts/patch_compat.py` | Where each patch comes from and which kernels it is known for |
+| `docs/PROBE.md`, `py/module_probe.py` | The read-only compatibility probe: how a release string interacts with module loading |
+| `docs/MANAGED_SOURCES.md` | Requirements for moving to a HyperCore-managed source (documentation only, nothing created) |
 | `py/` | Build matrix, source registry (`sources.py`), exact-version helpers and KMI helpers |
 | `tests/` | Registry, gate, pin, workflow and backward-compatibility tests (`bash tests/run_all.sh`) |
 | `scripts/finasu/` | FinaSU manager certificate helper |

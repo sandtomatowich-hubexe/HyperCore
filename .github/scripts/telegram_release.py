@@ -283,7 +283,7 @@ LTO_CHIP_STYLE = {"thinLTO": "success", "fullLTO": "primary", "noneLTO": "danger
 
 def manager_channel(name):
     """The Telegram channel of a root manager from managers.json, or "" when none is recorded for it."""
-    path = os.environ.get("MANAGERS_JSON") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "managers.json")
+    path = os.environ.get("MANAGERS_JSON") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "managers.json")
     try:
         with open(path) as f:
             managers = json.load(f).get("managers", {})

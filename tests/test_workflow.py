@@ -66,7 +66,7 @@ class InputCompatibility(unittest.TestCase):
 
     def test_every_toolchain_option_exists_in_the_registry_and_the_other_way_round(self):
         import json
-        reg = json.loads((ROOT / "toolchains.json").read_text())
+        reg = json.loads((ROOT / "data" / "toolchains.json").read_text())
         self.assertEqual(sorted(form(load())["TOOLCHAIN"]["options"]), sorted(reg["toolchains"]))
         self.assertEqual(reg["default"], form(load())["TOOLCHAIN"]["default"])
 

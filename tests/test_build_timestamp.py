@@ -60,7 +60,7 @@ class Validation(unittest.TestCase):
         return str(cm.exception)
 
     def test_the_shipped_configuration_is_valid(self):
-        c = bt.configured(bt.load_config(ROOT / "build-timestamp.json"), {})
+        c = bt.configured(bt.load_config(ROOT / "data" / "build-timestamp.json"), {})
         self.assertEqual(c["policy"], "build-time")
 
     def test_each_supported_policy_is_accepted(self):
@@ -294,7 +294,7 @@ class Pipeline(unittest.TestCase):
 
 class ScopeBoundary(unittest.TestCase):
     def test_the_requirement_does_not_touch_release_branding_or_user_and_host(self):
-        for f in ("py/build_timestamp.py", "build-timestamp.json"):
+        for f in ("py/build_timestamp.py", "data/build-timestamp.json"):
             text = (ROOT / f).read_text()
             for forbidden in ("LOCALVERSION", "KBUILD_BUILD_USER", "KBUILD_BUILD_HOST", "anykernel", "banner"):
                 self.assertNotIn(forbidden, text.replace("Nothing here changes LOCALVERSION, KBUILD_BUILD_USER or KBUILD_BUILD_HOST.", ""), f"{f}: {forbidden}")

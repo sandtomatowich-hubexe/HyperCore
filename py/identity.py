@@ -18,7 +18,7 @@ import shlex
 import sys
 from pathlib import Path
 
-CONFIG = Path(os.environ.get("BUILD_IDENTITY_CONFIG") or Path(__file__).resolve().parents[1] / "build-identity.json")
+CONFIG = Path(os.environ.get("BUILD_IDENTITY_CONFIG") or Path(__file__).resolve().parents[1] / "data" / "build-identity.json")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 FIELDS = {"{android}", "{kmi_generation}", "{brand}", "{tag}"}
 # "HYPERCORE" in the figlet "small" font, four rows, 48 columns wide
@@ -98,7 +98,7 @@ def resolve(cfg, env, linux, kmi, kmi_generation="", device=""):
     c = configured(cfg, env)
     if not device:
         try:  # the registry's default device, the same one the source gate uses
-            device = json.loads((Path(__file__).resolve().parents[1] / "sources.json").read_text()).get("default_device", "")
+            device = json.loads((Path(__file__).resolve().parents[1] / "data" / "sources.json").read_text()).get("default_device", "")
         except (OSError, ValueError):
             device = ""
     m = re.match(r"^(android\d+)", kmi or "")

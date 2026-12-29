@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-MANIFEST = Path(os.environ.get("PATCH_COMPAT_FILE") or Path(__file__).resolve().parents[2] / "patch-compat.json")
+MANIFEST = Path(os.environ.get("PATCH_COMPAT_FILE") or Path(__file__).resolve().parents[2] / "data" / "patch-compat.json")
 
 
 def line_of(version):

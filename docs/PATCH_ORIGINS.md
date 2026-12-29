@@ -4,7 +4,7 @@ An initial inventory of where each patch comes from. It is a working record, not
 a patch header in this repository or against a public upstream page, and everything else says **not verified**. Nothing here
 replaces, removes or rewrites a patch. The GKID-related patches stay as they are.
 
-The machine-readable counterpart is [`patch-compat.json`](patch-compat.json): per patch the origin, the baseline it was written
+The machine-readable counterpart is [`patch-compat.json`](../data/patch-compat.json): per patch the origin, the baseline it was written
 for, the kernel limits taken from its file name, and `verified_versions` (exact Linux versions confirmed by a real build, empty
 for every patch today).
 

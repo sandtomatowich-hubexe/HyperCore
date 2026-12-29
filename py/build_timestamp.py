@@ -27,7 +27,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-CONFIG = Path(os.environ.get("BUILD_TIMESTAMP_CONFIG") or Path(__file__).resolve().parents[1] / "build-timestamp.json")
+CONFIG = Path(os.environ.get("BUILD_TIMESTAMP_CONFIG") or Path(__file__).resolve().parents[1] / "data" / "build-timestamp.json")
 POLICIES = ("reproducible", "source-derived", "build-time")
 SOURCES = {"reproducible": "config-fixed", "source-derived": "kernel-source-head", "build-time": "runner-clock"}
 ISO_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")

@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-REGISTRY = Path(os.environ.get("TOOLCHAIN_REGISTRY") or Path(__file__).resolve().parents[1] / "toolchains.json")
+REGISTRY = Path(os.environ.get("TOOLCHAIN_REGISTRY") or Path(__file__).resolve().parents[1] / "data" / "toolchains.json")
 KINDS = ("antman", "aosp", "tarball")
 
 

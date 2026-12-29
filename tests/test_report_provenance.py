@@ -119,7 +119,7 @@ class SameStoryEverywhere(Flow):
     """One source, three reports. They must agree on who controls it."""
 
     def managed_registry(self):
-        d = json.loads((ROOT / "sources.json").read_text())
+        d = json.loads((ROOT / "data" / "sources.json").read_text())
         src = d["sources"]["gkid-duchamp-6.1"]
         src.update(repo=FORK, branch="hypercore/6.1", role="managed", sync={"strategy": "merge"},
                    upstream={"repo": UPSTREAM, "branch": "GKID-6.1"},

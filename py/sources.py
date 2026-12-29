@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 SCHEMA_VERSION = 1
-DEFAULT_REGISTRY = Path(__file__).resolve().parent.parent / "sources.json"
+DEFAULT_REGISTRY = Path(__file__).resolve().parent.parent / "data" / "sources.json"
 
 LINE_RE = re.compile(r"^\d+\.\d+$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")

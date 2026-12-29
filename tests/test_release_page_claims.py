@@ -68,7 +68,7 @@ class ReleasePage(unittest.TestCase):
         self.assertIn("before you flash", self.callout)
 
     def test_it_points_to_the_registry_documentation_of_this_repository(self):
-        self.assertIn(f"https://github.com/{REPO}/blob/HEAD/SOURCES.md#duchamp-compatibility", self.callout)
+        self.assertIn(f"https://github.com/{REPO}/blob/HEAD/docs/SOURCES.md#duchamp-compatibility", self.callout)
 
     def test_it_still_says_these_are_gki_kernels(self):
         self.assertTrue(self.callout.startswith("> These are **GKI** kernels, not custom kernels."))
@@ -83,11 +83,11 @@ class ReleasePage(unittest.TestCase):
 class WhatTheTextPointsAt(unittest.TestCase):
     def test_the_documentation_section_the_link_points_to_exists(self):
         headings = [re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-")
-                    for h in re.findall(r"^#+\s+(.+)$", (ROOT / "SOURCES.md").read_text(encoding="utf-8"), re.M)]
+                    for h in re.findall(r"^#+\s+(.+)$", (ROOT / "docs" / "SOURCES.md").read_text(encoding="utf-8"), re.M)]
         self.assertIn("duchamp-compatibility", headings)
 
     def test_that_section_records_status_per_device(self):
-        text = (ROOT / "SOURCES.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs" / "SOURCES.md").read_text(encoding="utf-8")
         section = text[text.index("## duchamp compatibility"):]
         section = section[:section.index("\n## ", 5)]
         for word in ("needs-verification", "unsupported", "Build", "Boot"):
@@ -98,8 +98,8 @@ class WhatTheTextPointsAt(unittest.TestCase):
         self.assertIn("*Device status*", SCRIPT.read_text(encoding="utf-8"))
 
     def test_no_user_facing_text_makes_the_blanket_claim(self):
-        files = [SCRIPT, ROOT / ".github/scripts/telegram_release.py", ROOT / "README.md", ROOT / "SOURCES.md",
-                 ROOT / "PROBE.md", ROOT / "MANAGED_SOURCES.md", ROOT / "functions-extra.sh", ROOT / "build.sh"]
+        files = [SCRIPT, ROOT / ".github/scripts/telegram_release.py", ROOT / "README.md", ROOT / "docs" / "SOURCES.md",
+                 ROOT / "docs" / "PROBE.md", ROOT / "docs" / "MANAGED_SOURCES.md", ROOT / "functions-extra.sh", ROOT / "build.sh"]
         for path in files:
             text = path.read_text(encoding="utf-8")
             for pattern in BLANKET_CLAIMS:

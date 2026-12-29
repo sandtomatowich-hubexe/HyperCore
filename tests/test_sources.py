@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "py"))
 
 import sources  # noqa: E402
 
-REGISTRY = ROOT / "sources.json"
+REGISTRY = ROOT / "data" / "sources.json"
 SCRIPT = ROOT / "py" / "sources.py"
 
 # What the build selected before the registry existed (the old tables in functions.sh). Written out here on

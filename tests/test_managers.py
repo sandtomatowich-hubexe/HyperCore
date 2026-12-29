@@ -23,7 +23,7 @@ import telegram_release as tg  # noqa: E402
 spec = importlib.util.spec_from_file_location("cs", ROOT / "scripts/managers/collect_signatures.py")
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)
-REG = json.loads((ROOT / "managers.json").read_text())["managers"]
+REG = json.loads((ROOT / "data" / "managers.json").read_text())["managers"]
 
 
 def fake_apk(cert):
