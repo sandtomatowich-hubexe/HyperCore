@@ -36,27 +36,27 @@ BUILD_CONFIGS: Dict[str, List[Dict[str, Any]]] = {
 		config(name="Compat+KSU+SUSFS", KSU="KSU", KSU_COMPAT="true", KSU_SUSFS="true"),
 		config(name="Compat+NoDS+KSU+SUSFS", KSU="KSU", KSU_COMPAT="true", KSU_SUSFS="true", No_DS="true")
 	],
-	"BUILD_BSU_SUSFS": [
-		config(name="BSU+SUSFS", KSU="BSU", KSU_SUSFS="true"),
-		config(name="Compat+BSU+SUSFS", KSU="BSU", KSU_COMPAT="true", KSU_SUSFS="true"),
-		config(name="Compat+NoDS+BSU+SUSFS", KSU="BSU", KSU_COMPAT="true", KSU_SUSFS="true", No_DS="true")
+	"BUILD_KOWSU": [
+		config(name="KowSU", KSU="KOWSU"),
+		config(name="KowSU+SUSFS", KSU="KOWSU", KSU_SUSFS="true"),
+		config(name="Compat+KowSU+SUSFS", KSU="KOWSU", KSU_COMPAT="true", KSU_SUSFS="true")
 	],
 	"BUILD_KSUN_SUSFS": [
 		config(name="KSUN+SUSFS", KSU="KSUN", KSU_SUSFS="true"),
 		config(name="Compat+KSUN+SUSFS", KSU="KSUN", KSU_COMPAT="true", KSU_SUSFS="true")
 	],
-	"BUILD_FINA_SUSFS": [
-		config(name="FINA+SUSFS", KSU="FINA", KSU_SUSFS="true"),
-		config(name="Compat+FINA+SUSFS", KSU="FINA", KSU_COMPAT="true", KSU_SUSFS="true")
-	],
 	"BUILD_SKSU_SUSFS": [
 		config(name="SukiSU+SUSFS", KSU="SKSU", KSU_SUSFS="true"),
 		config(name="Compat+SukiSU+SUSFS", KSU="SKSU", KSU_COMPAT="true", KSU_SUSFS="true")
 	],
-	"BUILD_KOWSU": [
-		config(name="KowSU", KSU="KOWSU"),
-		config(name="KowSU+SUSFS", KSU="KOWSU", KSU_SUSFS="true"),
-		config(name="Compat+KowSU+SUSFS", KSU="KOWSU", KSU_COMPAT="true", KSU_SUSFS="true")
+	"BUILD_BSU_SUSFS": [
+		config(name="BSU+SUSFS", KSU="BSU", KSU_SUSFS="true"),
+		config(name="Compat+BSU+SUSFS", KSU="BSU", KSU_COMPAT="true", KSU_SUSFS="true"),
+		config(name="Compat+NoDS+BSU+SUSFS", KSU="BSU", KSU_COMPAT="true", KSU_SUSFS="true", No_DS="true")
+	],
+	"BUILD_FINA_SUSFS": [
+		config(name="FINA+SUSFS", KSU="FINA", KSU_SUSFS="true"),
+		config(name="Compat+FINA+SUSFS", KSU="FINA", KSU_COMPAT="true", KSU_SUSFS="true")
 	],
 	"BUILD_RKSU_SUSFS": [
 		config(name="RKSU+SUSFS", KSU="RKSU", KSU_SUSFS="true"),
@@ -118,25 +118,31 @@ LTO_SUFFIX = {"thinLTO": "-ThinLTO", "noneLTO": "-NoLTO"}
 
 
 def expand_lto(variants: List[Dict[str, Any]], choice: str) -> List[Dict[str, Any]]:
-	"""One entry per variant and LTO mode. Compat and Vanilla+NoLTO are always built without LTO
+	"""One entry per variant and LTO mode, listed manager by manager: all LTO modes of one variant, then the next one,
+	and each manager's Compat builds after its other builds. Compat and Vanilla+NoLTO are always built without LTO
 	(configs/gki_defconfig.sh), so they appear once, as noneLTO, instead of once per mode."""
 	if choice != "All" and choice not in LTO_MODES:
 		raise ValueError(f"Unknown LTO='{choice}'. Expected 'All' or one of: {', '.join(LTO_MODES)}")
 	modes = LTO_MODES if choice == "All" else [choice]
 	has_vanilla = any(v["KSU"] == "no" for v in variants)
+
+	def fixed(v):
+		return v["KSU_COMPAT"] == "true" or v["KSU"] == "vnlto"
+
+	def manager(v):
+		return "no" if v["KSU"] == "vnlto" else v["KSU"]
+
+	managers = list(dict.fromkeys(manager(v) for v in variants))
 	out = []
-	for mode in modes:
-		for variant in variants:
-			fixed = variant["KSU_COMPAT"] == "true" or variant["KSU"] == "vnlto"
-			# Without LTO, Vanilla+NoLTO is the same build as Vanilla
-			if variant["KSU"] == "vnlto" and has_vanilla and "noneLTO" in modes:
-				continue
-			if fixed and mode != modes[-1]:
-				continue
+	for variant in sorted(variants, key=lambda v: (managers.index(manager(v)), fixed(v))):
+		# Without LTO, Vanilla+NoLTO is the same build as Vanilla
+		if variant["KSU"] == "vnlto" and has_vanilla and "noneLTO" in modes:
+			continue
+		for mode in (["noneLTO"] if fixed(variant) else modes):
 			entry = deepcopy(variant)
-			entry["LTO"] = "noneLTO" if fixed else mode
+			entry["LTO"] = mode
 			# Job, artifact and ccache names have to differ between modes
-			if choice == "All" and not fixed:
+			if choice == "All" and not fixed(variant):
 				entry["name"] += LTO_SUFFIX.get(mode, "")
 			out.append(entry)
 	return out

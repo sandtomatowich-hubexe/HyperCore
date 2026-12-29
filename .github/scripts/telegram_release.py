@@ -292,21 +292,23 @@ def manager_channel(name):
     for m in managers.values():
         if m.get("name", "").lower() == (name or "").lower():
             link = (m.get("telegram") or "").strip()
-            return link if link.startswith("https://t.me/") else ""
+            if link.startswith("https://t.me/"):
+                return link
+            link = (m.get("link") or "").strip()
+            return link if link.startswith("https://github.com/") else ""
     return ""
 
 
 def root_label(meta):
-    """Button text and link of the root solution. The link is the manager's Telegram channel when managers.json has one,
-    otherwise its GitHub repository."""
+    """Button text ("BakaSU Manager v1.0.0 (35354/7)") and link of the root solution. The link is the one managers.json
+    records (Telegram channel or release page), otherwise the GitHub repository."""
     r = meta.get("root") or {}
     if not r.get("name"):
         return None, None
     ver = r.get("version") or ""
     cnt = r.get("count") or ""
-    label = r["name"] + (f" {ver}" if ver else "") + (f" ({cnt})" if cnt else "")
-    if meta.get("susfs"):
-        label += f" \u00b7 SuSFS {meta['susfs']}"
+    code = f"{cnt}/{r['uapi']}" if cnt and r.get("uapi") else cnt
+    label = f"{r['name']} Manager" + (f" {ver}" if ver else "") + (f" ({code})" if code else "")
     url = manager_channel(r["name"]) or (f"https://github.com/{r['repo']}" if r.get("repo") else None)
     return label, url
 
@@ -406,16 +408,38 @@ GROUP_KEYS = ("linux", "source_repo", "source_branch", "commit", "source_overrid
 LTO_ORDER = {"fullLTO": 0, "thinLTO": 1, "noneLTO": 2}
 
 
+def is_compat(meta):
+    return "Compat" in (meta.get("variant") or "")
+
+
 def group_key(meta):
-    return json.dumps({k: meta.get(k) for k in GROUP_KEYS}, sort_keys=True, default=str)
+    return json.dumps([is_compat(meta)] + [meta.get(k) for k in GROUP_KEYS], sort_keys=True, default=str)
+
+
+# The order of the files under "Download", the same in every message
+ROOT_ORDER = ("KernelSU", "KowSU", "KernelSU-Next", "SukiSU Nova", "BakaSU", "FinaSU", "RKSU", "MamboSU", "MidoriSU")
+
+
+def file_order(item):
+    zip_path, meta = item
+    variant = meta.get("variant") or os.path.basename(zip_path)
+    name = (meta.get("root") or {}).get("name") or ""
+    rank = ROOT_ORDER.index(name) if name in ROOT_ORDER else len(ROOT_ORDER)
+    return rank, "NoDS" in variant, bool(meta.get("susfs")), variant
 
 
 def group_items(items):
-    """One group per kernel and LTO mode (FullLTO, ThinLTO, NoLTO); inside a group, ordered by variant name."""
+    """One message per kernel and LTO mode (FullLTO, ThinLTO, NoLTO), then Compat on its own; inside a message the
+    files follow ROOT_ORDER."""
     groups = {}
-    for item in sorted(items, key=lambda i: (i[1].get("variant") or os.path.basename(i[0])).replace("Compat+", "~")):
+    for item in sorted(items, key=file_order):
         groups.setdefault(group_key(item[1]), []).append(item)
-    return sorted(groups.values(), key=lambda g: (g[0][1].get("linux", ""), LTO_ORDER.get(g[0][1].get("lto"), 3)))
+
+    def order(g):
+        meta = g[0][1]
+        return meta.get("linux", ""), is_compat(meta), LTO_ORDER.get(meta.get("lto"), 3)
+
+    return sorted(groups.values(), key=order)
 
 
 def attach_name(i):
@@ -424,9 +448,8 @@ def attach_name(i):
 
 def variant_note(meta):
     """What sets this file apart from the others under the same tables."""
-    variant, ft = meta.get("variant") or "", meta.get("features") or {}
-    notes = [n for n, on in (("Compat", "Compat+" in variant), ("NoDS", "NoDS" in variant or ft.get("droidspaces") is False),
-                             ("Multi-manager", "Multiple-Managers" in variant)) if on]
+    variant = meta.get("variant") or ""
+    notes = [n for n, on in (("NoDS", "NoDS" in variant),) if on]
     return ", ".join(notes)
 
 
@@ -462,6 +485,8 @@ def workbench_layout(items, tables):
     builder = f"https://github.com/{E('SOURCE_REPO')}" if E("SOURCE_REPO") else None
     t1 = [[cell("Kernel"), cell(chip(f"HyperCore-{meta.get('linux', '')}", builder))]]
     t1 += [top[k] for k in ("Branch", "Toolchain", "LTO") if k in top]
+    if is_compat(meta):
+        t1.append([cell("Build"), cell(chip("Compat", None, "danger"))])
     t2 = [[cell("SuSFS"), cell(susfs_chip(items))]]
     t2 += [low[k] for k in ("Mountless Engine", "Droidspaces", "Re:Kernel", "NTSync")]
     return [dict(tables[0], cells=t1), {"type": "pre", "text": patch_list(items)}, dict(tables[1], cells=t2)]
@@ -487,10 +512,13 @@ def build_group_blocks(items):
     # Release / CI / Commit: right under the build-info table, not buried in the collapsed Download section
     blocks[1:1] = link_rows()
     files = []
+    mixed_susfs = len({bool(m.get("susfs")) for _, m in items}) > 1
     for i, (z, meta) in enumerate(items):
         label, url = root_label(meta)
-        label = label or "Vanilla"
         note = variant_note(meta)
+        if label and mixed_susfs and not meta.get("susfs"):
+            note = ", ".join(x for x in ("no SuSFS", note) if x)
+        label = label or "Vanilla"
         button = {"text": f"{label} ({note})" if note else label, "style": "primary"}
         button.update({"url": url} if url else {"disabled": {}})
         files.append({"type": "buttons", "buttons": [button], "align": "center"})

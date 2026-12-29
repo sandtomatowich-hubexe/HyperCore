@@ -222,8 +222,8 @@ fi
 
 set -eo pipefail
 if [ "$KSU" = "SKSU" ]; then
-  log "SukiSU included"
-  install_ksu "${SKSU_REPO:-SukiSU-Ultra/SukiSU-Ultra}" "${SKSU_REF:-builtin}"
+  log "SukiSU Nova included"
+  install_ksu "${SKSU_REPO:-SukiSU-Nova/SukiSU-Nova}" "${SKSU_REF:-builtin}"
   if susfs_included; then
     clone_susfs
     apply_susfs_patches

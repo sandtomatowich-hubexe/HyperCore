@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "_about": "The root managers HyperCore knows. Keys are the KSU codes of build.sh. 'repo' is the driver repository, 'apk_repo' the repository (or a list of them) whose GitHub releases carry the manager APK (its signing certificate is read at build time for the all-managers option, see scripts/managers/collect_signatures.py; an entry without it is simply not added), and 'telegram' the channel a click on the release button should open. An empty 'telegram' means the button opens the GitHub repository instead. Only add a channel link you have checked.",
+  "_about": "The root managers HyperCore knows. Keys are the KSU codes of build.sh. 'repo' is the driver repository, 'apk_repo' the repository (or a list of them) whose GitHub releases carry the manager APK (its signing certificate is read at build time for the all-managers option, see scripts/managers/collect_signatures.py; an entry without it is simply not added), and 'telegram' the channel a click on the release button should open. An empty 'telegram' means the button opens 'link' (a GitHub page) when given, else the GitHub repository. Only add a channel link you have checked.",
   "managers": {
     "KSU": {
       "name": "KernelSU",
       "repo": "tiann/KernelSU",
       "apk_repo": "tiann/KernelSU",
-      "telegram": "https://t.me/KernelSU_group"
+      "telegram": "https://t.me/KernelSU_group/3234"
     },
     "BSU": {
       "name": "BakaSU",
       "repo": "Baka-SU/BakaSU",
       "apk_repo": "Baka-SU/BakaSU",
-      "telegram": "https://t.me/BakaSU_Grp"
+      "telegram": "https://t.me/BakaSU_Grp/4"
     },
     "KSUN": {
       "name": "KernelSU-Next",
@@ -24,16 +24,16 @@
       "name": "FinaSU",
       "repo": "LyraVoid/FinaSU",
       "apk_repo": "LyraVoid/FinaSU",
-      "telegram": ""
+      "telegram": "https://t.me/FolkPatch"
     },
     "SKSU": {
-      "name": "SukiSU-Ultra",
-      "repo": "SukiSU-Ultra/SukiSU-Ultra",
+      "name": "SukiSU Nova",
+      "repo": "SukiSU-Nova/SukiSU-Nova",
       "apk_repo": [
         "SukiSU-Nova/SukiSU-Nova",
         "SukiSU-Ultra/SukiSU-Ultra"
       ],
-      "telegram": "https://t.me/Sukiksu"
+      "telegram": "https://t.me/Sukiksu/7121"
     },
     "KOWSU": {
       "name": "KowSU",
@@ -69,7 +69,8 @@
       "name": "MidoriSU",
       "repo": "midori01/KernelSU",
       "apk_repo": "midori01/KernelSU",
-      "telegram": ""
+      "telegram": "",
+      "link": "https://github.com/midori01/KernelSU/releases"
     }
   }
 }

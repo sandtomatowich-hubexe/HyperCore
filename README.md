@@ -289,8 +289,8 @@ repository and branch. The summary also names the registry source and what is kn
 `needs-verification for duchamp (build: reported, boot: unverified)`.
 
 **Device compatibility.** The registry records, per source and device, whether it is `confirmed`, `needs-verification` or
-`unsupported`, and records the build and the boot result separately. The default 6.1 source still builds as before, with a
-warning that it is not boot-verified. Sources that are unsupported for the device are blocked before any build job starts.
+`unsupported`, and records the build and the boot result separately. The default 6.1 source is `confirmed` for the Poco X6 Pro
+(boot verified, tested up to Linux 6.1.196); the device source is still `needs-verification`. Sources that are unsupported for the device are blocked before any build job starts.
 Setting a repository variable that replaces a source makes it your own source: it is allowed, with a warning, because the
 registry's assessment no longer describes it. Set the repository variable `HYPERCORE_DEVICE` to target another device that
 is configured in `sources.json`.
@@ -419,10 +419,12 @@ multiple-managers patch is extended at build time: for every manager in [`manage
 the newest release is downloaded, its signing certificate is read and added to the kernel's list. Nothing is taken from memory:
 the certificate is whatever the manager's own release is signed with. A manager whose release cannot be fetched or read is
 skipped and reported (job summary and the `managers` field of the metadata), never guessed. `MM_RELEASE_SIGNATURES=false` keeps
-the fixed list only. `managers.json` also holds each manager's Telegram channel (`telegram`): KernelSU, KowSU, KernelSU-Next, BakaSU, RKSU and SukiSU
-are recorded (the SukiSU channel was reported as gone). The root button of a release opens that channel, and the manager's GitHub
-repository when none is recorded (FinaSU, MamboSU, MidoriSU, WildKSU). SukiSU's manager is SukiSU Nova; its signature is read from
+the fixed list only. `managers.json` also holds each manager's Telegram channel (`telegram`): KernelSU, KowSU, KernelSU-Next, BakaSU, FinaSU, RKSU and SukiSU
+are recorded. The root button of a release opens that channel; MidoriSU opens its release page, and the others without a
+channel (MamboSU, WildKSU) their GitHub repository. SukiSU's manager is SukiSU Nova; its signature is read from
 `SukiSU-Nova/SukiSU-Nova` and `SukiSU-Ultra/SukiSU-Ultra`.
+
+**Boot verified:** the default 6.1 source (Android Common Kernel `android14-6.1-lts`) on Poco X6 Pro, tested up to Linux 6.1.196.
 
 ## Optional patches
 

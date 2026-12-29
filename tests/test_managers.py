@@ -202,17 +202,36 @@ class Telegram(unittest.TestCase):
     def test_the_button_opens_the_managers_channel_when_one_is_recorded(self):
         label, url = tg.root_label(meta("RKSU", "rsuntk/KernelSU"))
         self.assertEqual(url, "https://t.me/rsukrnlsu")
-        self.assertTrue(label.startswith("RKSU v1"))
+        self.assertTrue(label.startswith("RKSU Manager v1"))
 
     def test_the_recorded_channels_are_the_ones_given(self):
-        want = {"KernelSU": "https://t.me/KernelSU_group", "KowSU": "https://t.me/kowsu_build", "KernelSU-Next": "https://t.me/ksunext_ci",
-                "BakaSU": "https://t.me/BakaSU_Grp", "SukiSU-Ultra": "https://t.me/Sukiksu", "RKSU": "https://t.me/rsukrnlsu"}
+        want = {"KernelSU": "https://t.me/KernelSU_group/3234", "FinaSU": "https://t.me/FolkPatch", "KowSU": "https://t.me/kowsu_build", "KernelSU-Next": "https://t.me/ksunext_ci",
+                "BakaSU": "https://t.me/BakaSU_Grp/4", "SukiSU Nova": "https://t.me/Sukiksu/7121", "RKSU": "https://t.me/rsukrnlsu"}
         for name, link in want.items():
             self.assertEqual(tg.manager_channel(name), link, name)
 
     def test_without_a_channel_the_button_opens_the_repository(self):
-        self.assertEqual(tg.root_label(meta("FinaSU", "LyraVoid/FinaSU"))[1], "https://github.com/LyraVoid/FinaSU")
-        self.assertEqual(tg.root_label(meta("MidoriSU", "midori01/KernelSU"))[1], "https://github.com/midori01/KernelSU")
+        self.assertEqual(tg.root_label(meta("WildKSU", "WildKernels/WildKSU"))[1], "https://github.com/WildKernels/WildKSU")
+        self.assertEqual(tg.root_label(meta("MidoriSU", "midori01/KernelSU"))[1], "https://github.com/midori01/KernelSU/releases")
+
+    def test_the_button_shows_the_driver_version_and_uapi(self):
+        root = {"name": "BakaSU", "repo": "Baka-SU/BakaSU", "version": "v1.0.0", "count": "35354", "uapi": "7"}
+        self.assertEqual(tg.root_label(meta("BakaSU", "x/y", root=root, susfs="v2.4.0"))[0], "BakaSU Manager v1.0.0 (35354/7)")
+
+    def test_compat_builds_get_their_own_message_after_the_lto_modes(self):
+        items = [(f"{v}-{lto}.zip", meta(n, "x/y", lto=lto, variant=v)) for v, n, lto in (
+            ("Compat+BakaSU", "BakaSU", "noneLTO"), ("BakaSU", "BakaSU", "noneLTO"), ("BakaSU", "BakaSU", "fullLTO"),
+            ("KernelSU", "KernelSU", "fullLTO"))]
+        got = [[z for z, _ in g] for g in tg.group_items(items)]
+        self.assertEqual(got, [["KernelSU-fullLTO.zip", "BakaSU-fullLTO.zip"], ["BakaSU-noneLTO.zip"], ["Compat+BakaSU-noneLTO.zip"]])
+
+    def test_the_driver_version_is_read_from_the_compiler_command(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "drivers/kernelsu").mkdir(parents=True)
+        (d / "drivers/kernelsu/.ksu.o.cmd").write_text("cmd := clang -DKSU_VERSION=35354 -c ksu.c")
+        r = subprocess.run(["bash", "-c", f'set -eo pipefail; source "{ROOT}/functions.sh" 2>/dev/null; source "{ROOT}/functions-extra.sh" 2>/dev/null; driver_version_code "{d}"'],
+                           capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "35354", r.stderr)
 
     def test_a_channel_file_can_be_pointed_elsewhere_and_a_bad_link_is_ignored(self):
         d = Path(tempfile.mkdtemp())

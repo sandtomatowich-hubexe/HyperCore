@@ -151,7 +151,7 @@ class Colours(unittest.TestCase):
         blocks = tg.build_blocks(FULL, "x.zip", "kernelzip")
         root = [b for b in blocks if b["type"] == "buttons"][0]["buttons"][0]
         self.assertEqual(root["style"], "primary")
-        self.assertIn("KernelSU-Next v3.4.2 (3660)", root["text"])
+        self.assertIn("KernelSU-Next Manager v3.4.2 (3660)", root["text"])
 
     def test_skipped_optional_patches_are_shown_not_hidden(self):
         meta = dict(FULL, skipped_optional=["bbrv3.patch", "bbrv3.patch"], feature_status={"bbrv3": "skipped"})
@@ -373,8 +373,8 @@ class Grouping(unittest.TestCase):
         self.assertEqual((blocks[-1]["type"], blocks[-1]["summary"]), ("details", "Download"))
         body = blocks[-1]["blocks"]
         self.assertEqual([b["type"] for b in body], ["buttons", "document"] * 3)
-        self.assertTrue(body[0]["buttons"][0]["text"].startswith("KernelSU v1"))
-        self.assertTrue(body[2]["buttons"][0]["text"].startswith("KernelSU-Next v1"))
+        self.assertTrue(body[0]["buttons"][0]["text"].startswith("KernelSU Manager v1"))
+        self.assertTrue(body[2]["buttons"][0]["text"].startswith("KernelSU-Next Manager v1"))
         self.assertEqual(body[4]["buttons"][0], {"text": "Vanilla", "disabled": {}, "style": "primary"})
         self.assertEqual([b["document"]["media"] for b in body if b["type"] == "document"],
                          ["attach://kernelzip0", "attach://kernelzip1", "attach://kernelzip2"])

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Boot verified on Poco X6 Pro: the default 6.1 source (`android14-6.1-lts`), tested up to Linux 6.1.196.
+- Telegram: buttons read "<name> Manager <version> (<driver version>/<uapi>)" with the real driver version; Compat builds
+  have their own message; files are in the same manager order everywhere; new manager links.
+- Build matrix: all LTO modes of one manager are queued together, then the next manager.
+- SukiSU is named SukiSU Nova and built from `SukiSU-Nova/SukiSU-Nova`.
 - Release suffix no longer gets a "+" (`LOCALVERSION=`).
 - `kernel-all` skips RKSU, MamboSU and MidoriSU until they build again.
 - Telegram: a group too big for one request is uploaded file by file and posted as one message.

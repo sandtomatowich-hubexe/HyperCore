@@ -178,7 +178,7 @@ class GateCommandLine(unittest.TestCase):
     def test_gha_flag_emits_workflow_annotations(self):
         r = self.run_cli("--kernel-version", "5.10", "--gha")
         self.assertTrue(r.stderr.startswith("::error::"), r.stderr)
-        r = self.run_cli("--kernel-version", "6.1", "--gha")
+        r = self.run_cli("--kernel-version", "6.1", "--source", "gkid-duchamp-6.1", "--allow-unverified", "true", "--gha")
         self.assertTrue(r.stderr.startswith("::warning::"), r.stderr)
 
     def test_custom_lines_and_allow_flag_are_parsed(self):
@@ -191,7 +191,7 @@ class GateCommandLine(unittest.TestCase):
         self.assertEqual(out("default-device"), "duchamp")
         # gkid-duchamp-6.1 stays the default. aosp-ack-6.1 is the Phase 0 baseline source: listed, never the default.
         self.assertEqual(out("sources", "6.1"), "gkid-duchamp-6.1 aosp-ack-6.1")
-        self.assertEqual(out("status", "aosp-ack-6.1"), "needs-verification for duchamp (build: unverified, boot: unverified)")
+        self.assertEqual(out("status", "aosp-ack-6.1"), "confirmed for duchamp (build: reported, boot: verified)")
         self.assertEqual(out("status", "gkid-duchamp-6.1"), "needs-verification for duchamp (build: reported, boot: unverified)")
         self.assertEqual(out("status", "aosp-ack-6.6", "marble"), "not assessed for marble")
 

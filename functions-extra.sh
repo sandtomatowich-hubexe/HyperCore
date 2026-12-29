@@ -755,24 +755,32 @@ apply_lz4kd() {
     VARIANT+="+LZ4KD"
 }
 
+# The driver version the manager app shows: the -DKSU_VERSION the root driver was really compiled with, read from the
+# compiler command files. Empty when it cannot be read (the release button then has no number).
+driver_version_code() {
+    find -L "$1" -name '.*.o.cmd' -path '*kernelsu*' -exec grep -ohE -- '-DKSU_VERSION=[0-9]{5,}' {} + 2>/dev/null \
+        | head -n 1 | cut -d= -f2 || true
+}
+
 # Per-zip metadata for the Telegram bot (.github/scripts/telegram_release.py)
 write_tg_meta() {
-    local zip="$1" rname="" rrepo="" rver="" rcount="" root=""
+    local zip="$1" rname="" rrepo="" rver="" rcount="" ruapi="" root=""
     case "$KSU" in
         KSU)  rname="KernelSU";      rrepo="tiann/KernelSU" ;;
         BSU)  rname="BakaSU";        rrepo="Baka-SU/BakaSU" ;;
         KSUN) rname="KernelSU-Next"; rrepo="${KSUN_USED_REPO:-KernelSU-Next/KernelSU-Next}" ;;
         FINA) rname="FinaSU";        rrepo="LyraVoid/FinaSU" ;;
-        SKSU) rname="SukiSU-Ultra";  rrepo="${SKSU_REPO:-SukiSU-Ultra/SukiSU-Ultra}" ;;
+        SKSU) rname="SukiSU Nova";   rrepo="${SKSU_REPO:-SukiSU-Nova/SukiSU-Nova}" ;;
         KOWSU) rname="KowSU";        rrepo="${KOWSU_REPO:-KOWX712/KernelSU}" ;;
         RKSU|MAMBO|MIDORI) rname="${ROOT_LABEL:-$KSU}"; rrepo="${ROOT_REPO:-}" ;;
     esac
     if [ -n "$rname" ] && [ -e "$KSRC/drivers/kernelsu" ]; then
         root="$(dirname "$(readlink -f "$KSRC/drivers/kernelsu")")"
         rver="$(command git -C "$root" describe --tags --abbrev=0 2>/dev/null || command git -C "$root" rev-parse --short HEAD 2>/dev/null || true)"
-        rcount="$(command git -C "$root" rev-list --count HEAD 2>/dev/null || true)"
+        rcount="$(driver_version_code "${OUTDIR:-$WORKDIR/out}")"
+        ruapi="$(grep -rhoE 'KERNEL_SU_UAPI_VERSION[ =,]+[0-9]+' "$root/uapi" 2>/dev/null | grep -oE '[0-9]+$' | head -n 1 || true)"
     fi
-    ZIP_NAME="$zip" ROOT_NAME="$rname" ROOT_REPO="$rrepo" ROOT_VER="$rver" ROOT_COUNT="$rcount" \
+    ZIP_NAME="$zip" ROOT_NAME="$rname" ROOT_REPO="$rrepo" ROOT_VER="$rver" ROOT_COUNT="$rcount" ROOT_UAPI="$ruapi" \
     SRC_REPO="$(simplify_gh_url "$KERNEL_REPO")" SRC_BRANCH="$KERNEL_BRANCH" \
     META_SRC_ID="${KERNEL_SOURCE_ID:-}" META_SRC_OVERRIDDEN="$(source_overridden && echo true || echo false)" \
     META_PROV="$(registry provenance "${KERNEL_SOURCE_ID:-}" --format json 2>/dev/null || true)" \
@@ -808,7 +816,7 @@ meta = {
     "source_id": e("META_SRC_ID"), "source_overridden": e("META_SRC_OVERRIDDEN") == "true",
     "commit": e("META_COMMIT"), "pin_request": e("META_PIN_REQUEST"),
     "compiler": e("META_COMPILER"), "lto": e("META_LTO"), "susfs": e("META_SUSFS"),
-    "root": {"name": e("ROOT_NAME"), "repo": e("ROOT_REPO"), "version": e("ROOT_VER"), "count": e("ROOT_COUNT")},
+    "root": {"name": e("ROOT_NAME"), "repo": e("ROOT_REPO"), "version": e("ROOT_VER"), "count": e("ROOT_COUNT"), "uapi": e("ROOT_UAPI")},
     "features": {
         "droidspaces": flag("DROIDSPACES"), "nethunter": flag("NH"), "nomount": flag("NM"),
         "rekernel": flag("REKERNEL"), "zstd": flag("ZSTD"), "lz4kd": flag("LZ4KD"),

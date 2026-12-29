@@ -110,14 +110,16 @@
       "kind": "generic-gki",
       "devices": {
         "duchamp": {
-          "compatibility": "needs-verification",
+          "compatibility": "confirmed",
           "build_verification": {
-            "state": "unverified"
+            "state": "reported",
+            "evidence": "Actions run #78 (2026-12): the inspected BakaSU+SUSFS builds of Linux 6.1.196 succeeded."
           },
           "boot_verification": {
-            "state": "unverified"
+            "state": "verified",
+            "evidence": "Reported by the owner on 2026-12-29 for the android14-6.1-lts branch: Linux 6.1.196 and older versions of the branch all boot on duchamp. On 6.1.196, FullLTO, ThinLTO and NoLTO Compat builds work as a daily driver (owner and users), on HyperOS 3 and HyperOS 4."
           },
-          "notes": "Plain Android Common Kernel on the same line and Android release as duchamp (6.1, android14). Default source for 6.1. Boot behaviour on duchamp has not been verified by this project."
+          "notes": "Plain Android Common Kernel on the same line and Android release as duchamp (6.1, android14). Default source for 6.1. Boot verified for the android14-6.1-lts branch."
         }
       },
       "credits": [
