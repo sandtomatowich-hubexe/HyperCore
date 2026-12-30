@@ -100,3 +100,8 @@ if [ "$MM_KCONFIG" = "true" ]; then
   echo "BakaSU multi-manager support"
   printf 'CONFIG_KSU_MULTI_MANAGER_SUPPORT=y\n' >> "$DEFCONFIG"
 fi
+
+# The BBRv3 port adds its own option (off by default); BBR stays the default congestion control
+if [ -f net/ipv4/tcp_bbr3.c ]; then
+  printf 'CONFIG_TCP_CONG_BBR3=y\n' >> "$DEFCONFIG"
+fi

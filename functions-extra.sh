@@ -638,6 +638,15 @@ apply_bbrv3() {
 
     warning "The bundled bbrv3.patch does not apply to Linux ${LINUX_VERSION:-$KERNEL_VERSION}"
 
+    # android14-6.1-lts has its own port in this repository (GKI struct layouts preserved); BBR stays next to it
+    local lts="$WORKDIR/patches/extra/6.1/bbrv3-lts.patch"
+    if [ "${KERNEL_BRANCH:-}" = "android14-6.1-lts" ] && patch_applies "$lts" && apply_patch_file "$lts"; then
+        BBRV3_VERSION="workbench backport"
+        BBRV3_REPO="dikafarabian/workbench"
+        return 0
+    fi
+
+
     if [ -n "$url" ] && [ "$url" != "none" ]; then
         warning "Looking for an adapted backport in $url"
         rm -rf "$tmp"
