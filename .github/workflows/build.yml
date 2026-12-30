@@ -112,7 +112,7 @@ on:
         default: false
 
       BUILD_KOWSU:
-        description: "Root · KowSU, plain and SUSFS"
+        description: "Root · KowSU with SUSFS"
         type: boolean
         default: false
 
