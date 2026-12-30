@@ -265,7 +265,7 @@ install_ksu_direct() {
 
 # KowSU with SUSFS. KOWSU_SUSFS_REF moves the pin; the patch has to fit the revision it names.
 install_kowsu_susfs() {
-    local base="${KSU_GIT_BASE:-https://github.com}" ref="${KOWSU_SUSFS_REF:-5e7d7666c302c8aa4fb2bbfcbde761550f3ec2e2}"
+    local base="${KSU_GIT_BASE:-https://github.com}" ref="${KOWSU_SUSFS_REF:-c03ff3eca6ed38264b908e1b425b415aa336ee0f}"
     rm -rf KernelSU
     command git clone -q "$base/${KOWSU_REPO:-KOWX712/KernelSU}" KernelSU || { error "Could not clone KowSU"; exit 1; }
     command git -C KernelSU checkout -q "$ref" || { error "KowSU has no ref '$ref'"; exit 1; }
