@@ -542,10 +542,6 @@ install_finasu() {
             (cd KernelSU && require_patch "$SUSFS_PATCHES/KernelSU/10_enable_susfs_for_ksu.patch")
         fi
     fi
-    if kernel_version_lt "$KERNEL_VERSION" 6.6; then
-        warning "FinaSU on kernels < 6.6 usually needs the selinux_hide fixes from LingLuo17/AnyKernel3 (susfs_fixes/apply.sh) or WildKernels (finasu_compat/); not included yet"
-    fi
-
     # Manager certificate -> second trust slot (otherwise the official KernelSU manager takes over)
     local apk json url size hash
     apk="$(mktemp -d)/manager.apk"
@@ -568,6 +564,20 @@ install_finasu() {
         { print }' KernelSU/kernel/Kbuild > KernelSU/kernel/Kbuild.new && mv KernelSU/kernel/Kbuild.new KernelSU/kernel/Kbuild
     grep -q '^KSU_EXPECTED_HASH2 := ' KernelSU/kernel/Kbuild \
         || { error "Kbuild injection failed (anchor line missing; FinaSU's Kbuild layout changed)"; exit 1; }
+}
+
+# FinaSU's Kbuild turns SELinux hiding on only when it recognises the SELinux sources after the SUSFS kernel patch: either
+# the hooks SUSFS added, or untouched ones it can hook at run time. Same test here, so a lost feature shows in the log.
+finasu_selinux_hide_check() {
+    local fs="$KSRC/security/selinux/selinuxfs.c" lsm="$KSRC/security/selinux/hooks.c"
+    susfs_included || return 0
+    if grep -q 'ksu_selinux_hide_running' "$fs" && grep -q 'ksu_selinux_hide_running' "$lsm"; then
+        log "FinaSU SELinux hide: using the hooks from the SUSFS patch"
+    elif ! grep -Eq 'ksu_selinux_hide_|fake_status|handle_sel_(write|open)|handle_selinux_setprocattr' "$fs" "$lsm"; then
+        log "FinaSU SELinux hide: using FinaSU's own run-time hooks"
+    else
+        warning "FinaSU SELinux hide will be unavailable: the SELinux sources are only partly hooked"
+    fi
 }
 
 # Variant tags for optional zram features
@@ -645,7 +655,6 @@ apply_bbrv3() {
         BBRV3_REPO="dikafarabian/workbench"
         return 0
     fi
-
 
     if [ -n "$url" ] && [ "$url" != "none" ]; then
         warning "Looking for an adapted backport in $url"

@@ -289,6 +289,7 @@ if [ "$KSU" = "FINA" ]; then
   install_finasu
   clone_susfs
   apply_susfs_patches
+  finasu_selinux_hide_check
   add_multi_managers
 fi
 
