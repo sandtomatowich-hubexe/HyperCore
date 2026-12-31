@@ -666,6 +666,70 @@ def total_size(paths):
     return sum(os.path.getsize(p) for p in paths if os.path.exists(p))
 
 
+# ---- post links (read by the /stable command of the Telegram bot) -------------------------------------
+KERNELS = {}  # Linux version -> {"targets": {"name/topic": {bucket: url}}, "items": {zip path: meta}}
+BUCKETS = {"fullLTO": "FullLTO", "thinLTO": "ThinLTO", "noneLTO": "NoLTO"}
+
+
+def record_links(group):
+    """Remember the link of the message that was just posted. Only chats with a public @name are recorded: the file is
+    attached to a public release, and a private chat link would give away the chat id."""
+    msg = LAST_REPLY.get("result")
+    if not isinstance(msg, dict):
+        return
+    name, mid = (msg.get("chat") or {}).get("username"), msg.get("message_id")
+    if not name or not mid:
+        return
+    topic = msg.get("message_thread_id") if msg.get("is_topic_message") else None
+    meta = group[0][1]
+    bucket = "Compat" if is_compat(meta) else BUCKETS.get(meta.get("lto"))
+    if not bucket:
+        return
+    kernel = KERNELS.setdefault(meta.get("linux") or "", {"targets": {}, "items": {}})
+    target = f"{name}/{topic}" if topic else name
+    path = f"{target}/{mid}"
+    kernel["targets"].setdefault(target, {}).setdefault(bucket, f"https://t.me/{path}")
+    kernel["items"].update(dict(group))
+
+
+def kernel_features(metas):
+    """What the builds of one kernel recorded as integrated, in a stable order and without duplicates."""
+    names = []
+    for meta in metas:
+        status, versions = meta.get("feature_status") or {}, meta.get("feature_versions") or {}
+        ft = meta.get("features") or {}
+        found = list(meta.get("extra_patches") or [])
+        for key, label in (("bbrv3", "BBRv3"), ("baseband_guard", "Baseband Guard"), ("mglru", "MGLRU"),
+                           ("ntsync", "NTSync")):
+            if status.get(key) == "applied":
+                ver = versions.get(key) if key == "baseband_guard" else ""
+                found.append(f"{label} {ver}" if ver else label)
+        found += [label for key, label in (("zstd", "LZ4+ZSTD"), ("lz4kd", "LZ4KD"), ("droidspaces", "Droidspaces"),
+                                           ("nethunter", "NetHunter"), ("rekernel", "Re:Kernel"),
+                                           ("nomount", "NoMount")) if ft.get(key)]
+        names += [n for n in found if n not in names]
+    return names
+
+
+def write_links(result):
+    if not KERNELS:
+        return
+    kernels = {}
+    for linux, data in KERNELS.items():
+        metas = [data["items"][z] for z in sorted(data["items"])]
+        kernels[linux] = {
+            "targets": data["targets"],
+            "features": kernel_features(metas),
+            "roots": sorted({(m.get("root") or {}).get("name") for m in metas} - {None, ""}),
+            "susfs": sorted({m.get("susfs") for m in metas} - {None, ""}),
+        }
+    path = E("LINKS_FILE") or "telegram-links.json"
+    with open(path, "w") as fh:
+        json.dump({"schema": 1, "release_url": E("RELEASE_URL", ""), "build_result": result, "kernels": kernels},
+                  fh, indent=2)
+    print(f"Wrote {path}")
+
+
 class Sender:
     """The posting of one set of kernels to one target. rich_ok and styled_ok are remembered across the groups of that target."""
 
@@ -689,6 +753,7 @@ class Sender:
                 stage_uploads([z for z, _ in group], E("TELEGRAM_STAGE_CHAT", "").strip() or common()["chat_id"])
             ok, desc = self.rich(group, silent)
             if ok:
+                record_links(group)
                 if len(group) > 1:
                     print(f"Posted {len(group)} kernels in one message ({os.path.basename(group[0][0])} and others)")
                 return
@@ -699,6 +764,7 @@ class Sender:
                 if all(z in STAGED for z in zips):
                     ok, desc = self.rich(group, silent)
                     if ok:
+                        record_links(group)
                         print(f"Posted {len(group)} kernels in one message (pre-uploaded files)")
                         return
             if len(group) > 1 and is_too_large(desc):
@@ -728,6 +794,8 @@ class Sender:
             if not ok:
                 print(f"::error::Telegram upload of {os.path.basename(z)} failed: {desc}")
                 self.failed = True
+            else:
+                record_links([(z, meta)])
 
 
 def deliver(items, zips, result):
@@ -787,6 +855,7 @@ def main():
             continue
         items.append((z, load_meta(z)))
 
+    KERNELS.clear()
     failed = []
     for n, target in enumerate(targets, 1):
         _CURRENT = target
@@ -805,6 +874,7 @@ def main():
             _CURRENT = None
         if n < len(targets):
             time.sleep(2)
+    write_links(result)
     if failed:
         print(f"::error::Posting failed for: {', '.join(failed)}" + ("" if len(failed) < len(targets) else " (every target)"))
     return 1 if failed else 0
@@ -812,3 +882,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+    
