@@ -64,7 +64,7 @@ on:
 
       LTO:
         description: "Kernel · LTO mode"
-        default: "fullLTO"
+        default: "thinLTO"
         type: choice
         options:
           - "fullLTO"
