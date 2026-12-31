@@ -544,28 +544,44 @@ sudo journalctl --vacuum-size=1M 2>/dev/null || true
 sudo find /var/log -type f \( -name "*.log" -o -name "*.gz" -o -name "*.1" -o -name "*.old" \) -delete 2>/dev/null || true
 sudo rm -rf /var/log/journal/* 2>/dev/null || true
 
-if [ -f /swapfile ]; then
-    sudo swapoff /swapfile 2>/dev/null || true
-    sudo rm -f /swapfile
+# Swap layout from LuminaireProtocol: compressed RAM (zram) first, disk second. A FullLTO link that swaps only to disk can
+# stall the runner's own agent until GitHub drops the job ("lost communication").
+for svc in docker.socket docker containerd snapd.socket snapd mysql postgresql apache2 nginx mono-xsp4; do
+    sudo systemctl stop "$svc" 2>/dev/null || true
+done
+sudo swapoff -a 2>/dev/null || true
+sudo rm -f /swapfile /mnt/swapfile
+
+zram_ok=0
+if sudo modprobe zram 2>/dev/null && [ -b /dev/zram0 ] && command -v zramctl >/dev/null 2>&1; then
+    if [ -f /sys/module/zswap/parameters/enabled ]; then
+        echo N | sudo tee /sys/module/zswap/parameters/enabled >/dev/null || true
+    fi
+    sudo zramctl --reset /dev/zram0 2>/dev/null || true
+    if sudo zramctl --algorithm zstd --size 24G /dev/zram0 2>/dev/null || sudo zramctl --size 24G /dev/zram0 2>/dev/null; then
+        sudo mkswap /dev/zram0 >/dev/null && sudo swapon -p 100 /dev/zram0 && zram_ok=1
+    fi
 fi
-if [ -f /mnt/swapfile ]; then
-    sudo swapoff /mnt/swapfile 2>/dev/null || true
+if [ "$zram_ok" = 0 ] && [ -f /sys/module/zswap/parameters/enabled ]; then
+    warning "zram is not available; using zswap instead"
+    echo zstd | sudo tee /sys/module/zswap/parameters/compressor >/dev/null 2>&1 || true
+    echo 50 | sudo tee /sys/module/zswap/parameters/max_pool_percent >/dev/null 2>&1 || true
+    echo Y | sudo tee /sys/module/zswap/parameters/enabled >/dev/null 2>&1 || true
+fi
+
+if sudo fallocate -l 24G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile >/dev/null; then
+    sudo swapon -p 10 /mnt/swapfile
+else
+    warning "Could not create the 24GB swapfile"
     sudo rm -f /mnt/swapfile
 fi
 
-warning "Creating 32GB swap"
-sudo fallocate -l 32G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=32768 status=none
-sudo chmod 600 /swapfile
-sudo mkswap /swapfile
-sudo swapon /swapfile
-success "32GB swap created and activated"
-
-sudo sysctl -w vm.swappiness=90
-sudo sysctl -w vm.vfs_cache_pressure=200
-sudo sysctl -w vm.dirty_ratio=5
-sudo sysctl -w vm.dirty_background_ratio=2
+sudo sysctl -w vm.swappiness=100
+sudo sysctl -w vm.page-cluster=0 2>/dev/null || true
+sudo sysctl -w vm.watermark_scale_factor=125 2>/dev/null || true
+sync
 sudo sysctl -w vm.drop_caches=3
-sudo sysctl -w vm.overcommit_memory=1
+swapon --show
 
 success "Final storage: $(df -h / | awk 'NR==2 {print $4}') available"
 success "Final memory:  $(free -h | awk '/^Mem:/ {print $7}') available | Swap: $(free -h | awk '/^Swap:/ {print $2}')"
