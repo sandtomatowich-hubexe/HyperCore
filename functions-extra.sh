@@ -1287,7 +1287,7 @@ fixmap|Fixmap revert|
 ds4|DS4 Clones|
 boeffla|Boeffla Wakelock Blocker|BOEFFLA_WL_BLOCKER
 sss|sss Governor|CPU_FREQ_GOV_SSS
-bypass|Bypass Charging (EVONIX, Duchamp)|EVONIX_OEM_BYPASS
+bypass|Bypass Charging (Duchamp)|EVONIX_OEM_BYPASS
 LIST
     if extra_wanted bbrv3 && [ -z "${BBRV3_VERSION:-}" ] && [ "${KERNEL_BRANCH:-}" = "android14-6.1-lts" ] \
         && patch_applies "$dir/bbrv3-lts.patch" && apply_optional_patch_file "$dir/bbrv3-lts.patch"; then

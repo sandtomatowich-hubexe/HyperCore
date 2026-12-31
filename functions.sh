@@ -131,7 +131,7 @@ effective_lto() {
   if [ "${C_LTO:-}" != "true" ] && { [ "${KSU_COMPAT:-}" = "true" ] || [ "${KSU:-}" = "vnlto" ]; }; then
     echo "noneLTO"
   else
-    echo "${LTO:-fullLTO}"
+    echo "${LTO:-thinLTO}"
   fi
 }
 

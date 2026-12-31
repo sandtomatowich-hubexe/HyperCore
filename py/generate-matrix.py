@@ -169,7 +169,7 @@ def generate_matrix() -> Dict[str, List[Dict[str, Any]]]:
 			"Set at least one BUILD_* environment variable to 'true'."
 		)
 
-	variant_entries = expand_lto(variant_entries, os.environ.get("LTO", "").strip() or "fullLTO")
+	variant_entries = expand_lto(variant_entries, os.environ.get("LTO", "").strip() or "thinLTO")
 
 	kernel_versions = resolve_kernel_versions()
 
