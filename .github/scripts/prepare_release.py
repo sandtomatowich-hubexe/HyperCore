@@ -240,7 +240,7 @@ def build_release_body():
 | Compat+KSU+SuSFS | ✅ | ✅ | ❌ | ✅ |
 | Compat+BakaSU+SuSFS | ✅ | ✅ | ❌ | ✅ |
 
-**Not sure? Use a `Compat` variant first**: it fixes most boot issues. Full feature breakdown, LTO explanation, and troubleshooting live in the [README](https://github.com/{repo}#build-variants).
+**Not sure? Use a `Compat` variant first**: it fixes most boot issues. Full feature breakdown, LTO explanation, and troubleshooting live in the [guide](https://github.com/{repo}/blob/HEAD/docs/GUIDE.md).
 
 ## Contents
 {toc_block}

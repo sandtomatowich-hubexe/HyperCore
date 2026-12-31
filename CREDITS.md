@@ -25,7 +25,7 @@ External pieces his pipeline uses, which this one still pulls in:
 | BakaSU | Baka-SU | Root variant |
 | FinaSU | LyraVoid | Root variant |
 | SukiSU-Ultra | SukiSU-Ultra team | Root variant; built-in SUSFS integration |
-| KowSU | KOWX712 | Standalone root variant (SUSFS not supported) |
+| KowSU | KOWX712 | Root variant, with SUSFS |
 | RKSU | Configured upstream repository | Optional root variant; repository selected through workflow variables |
 | MamboSU | Configured upstream repository | Optional root variant; repository selected through workflow variables |
 | kernel_patches (NTSync) | WildKernels | NTSync backport |
@@ -39,6 +39,12 @@ External pieces his pipeline uses, which this one still pulls in:
 | KernelSU-Next (SUSFS fork) | pershoot | `dev-susfs` branch and susfs4ksu fixes |
 | Re-Kernel | Sakion-Team | Re-Kernel driver |
 | SukiSU_patch | ShirkNeko | LZ4K, LZ4KD and LZ4K_OPLUS zram sources and patches |
+| EVONIX bypass charging | EVONIX, NEESCHAL-3 | Bypass Charging patch for Duchamp |
+| BORE, ADIOS, Reflex | Masahito Suzuki (firelzrd) | Scheduler, I/O scheduler and CPU governor patches |
+| tcp-brutal | apernet | TCP Brutal |
+| workbench | dikafarabian | BBRv3 port for android14-6.1-lts |
+| kernel_patches (BBRv3) | WildKernels | Adapted BBRv3 backports |
+| MidoriSU | midori01 | Root variant |
 | pahole | kernel.org / Arnaldo Carvalho de Melo | BTF generation |
 
 If you maintain one of these and want the credit changed, please open an issue.
