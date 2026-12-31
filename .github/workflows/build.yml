@@ -624,3 +624,10 @@ jobs:
           KERNEL_VERSION: ${{ env.KERNEL_VERSION }}
           ANDROID_RELEASE: ${{ env.ANDROID_RELEASE }}
         run: python3 .github/scripts/telegram_release.py
+
+      - name: Attach the Telegram post links to the release
+        if: ${{ always() && steps.sums.outputs.has_zips == 'true' && hashFiles('telegram-links.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE" telegram-links.json --clobber --repo "${{ github.repository }}"
+        
