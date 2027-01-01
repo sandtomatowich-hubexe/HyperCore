@@ -154,8 +154,9 @@ class CiFixes(unittest.TestCase):
 
     def test_release_and_upload_are_skipped_when_no_build_ran(self):
         jobs = load()["jobs"]
-        for name in ("release", "upload-all"):
-            self.assertIn("needs.build.result != 'skipped'", jobs[name]["if"], name)
+        self.assertIn("needs.build.result != 'skipped'", jobs["upload-all"]["if"])
+        # a release needs every build job to have succeeded
+        self.assertIn("needs.build.result == 'success'", jobs["release"]["if"])
 
     def test_release_is_only_created_when_a_zip_exists(self):
         steps = load()["jobs"]["release"]["steps"]

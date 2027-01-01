@@ -533,7 +533,8 @@ jobs:
 
   release:
     needs: build
-    if: ${{ always() && needs.build.result != 'skipped' && github.event.inputs.TODO != 'defconfig' }}
+    # Publish only when every build job succeeded; one failed or cancelled job means no release and no Telegram post
+    if: ${{ needs.build.result == 'success' && github.event.inputs.TODO != 'defconfig' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -581,7 +582,8 @@ jobs:
         with:
           name: ${{ env.RELEASE_NAME }}
           tag_name: ${{ env.RELEASE }}
-          prerelease: true
+          prerelease: false
+          make_latest: true
           files: |
             release-artifacts/*.zip
             release-artifacts/checksums.txt

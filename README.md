@@ -6,12 +6,12 @@
 
 **GKI kernels for Android, built with GitHub Actions.**
 
-[![Build](https://img.shields.io/github/actions/workflow/status/sandtomatowich-hubexe/HyperCore/build.yml?style=flat-square&labelColor=1b1f24&label=build)](https://github.com/sandtomatowich-hubexe/HyperCore/actions/workflows/build.yml)
-[![Validation](https://img.shields.io/github/actions/workflow/status/sandtomatowich-hubexe/HyperCore/validate.yml?style=flat-square&labelColor=1b1f24&label=validation)](https://github.com/sandtomatowich-hubexe/HyperCore/actions/workflows/validate.yml)
-[![Release](https://img.shields.io/github/v/release/sandtomatowich-hubexe/HyperCore?style=flat-square&labelColor=1b1f24&include_prereleases&color=6e7781)](https://github.com/sandtomatowich-hubexe/HyperCore/releases)
-[![Downloads](https://img.shields.io/github/downloads/sandtomatowich-hubexe/HyperCore/total?style=flat-square&labelColor=1b1f24&color=6e7781)](https://github.com/sandtomatowich-hubexe/HyperCore/releases)
-[![License](https://img.shields.io/github/license/sandtomatowich-hubexe/HyperCore?style=flat-square&labelColor=1b1f24&color=6e7781)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-chat-26A5E4?style=flat-square&labelColor=1b1f24&logo=telegram&logoColor=white)](https://t.me/MqDeadline)
+[![Build](https://img.shields.io/github/actions/workflow/status/sandtomatowich-hubexe/HyperCore/build.yml?style=flat-square&labelColor=17130e&label=build)](https://github.com/sandtomatowich-hubexe/HyperCore/actions/workflows/build.yml)
+[![Validation](https://img.shields.io/github/actions/workflow/status/sandtomatowich-hubexe/HyperCore/validate.yml?style=flat-square&labelColor=17130e&label=validation)](https://github.com/sandtomatowich-hubexe/HyperCore/actions/workflows/validate.yml)
+[![Release](https://img.shields.io/github/v/release/sandtomatowich-hubexe/HyperCore?style=flat-square&labelColor=17130e&color=c4401a)](https://github.com/sandtomatowich-hubexe/HyperCore/releases)
+[![Downloads](https://img.shields.io/github/downloads/sandtomatowich-hubexe/HyperCore/total?style=flat-square&labelColor=17130e&color=c4401a)](https://github.com/sandtomatowich-hubexe/HyperCore/releases)
+[![License](https://img.shields.io/github/license/sandtomatowich-hubexe/HyperCore?style=flat-square&labelColor=17130e&color=c4401a)](LICENSE)
+[![Telegram](https://img.shields.io/badge/Telegram-chat-c4401a?style=flat-square&labelColor=17130e&logo=telegram&logoColor=white)](https://t.me/MqDeadline)
 
 </div>
 

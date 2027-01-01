@@ -253,12 +253,12 @@ def build_release_body():
 
 >[!Note]
 >- **Bootloop?** Flash a **Compat** variant first.
->- **Issues?** Check [Discussions](https://github.com/{repo}/discussions) before opening an issue.
+>- **Issues?** Check the [Telegram discussion](https://t.me/MqDeadline) before opening an issue.
 
 ---
 
 ### Community & Support
-- **Have questions?** Start a [Discussion](https://github.com/{repo}/discussions)
+- **Have questions?** Ask in the [Telegram discussion](https://t.me/MqDeadline)
 - **Found a bug?** Open an [Issue](https://github.com/{repo}/issues) with logs
 - **Enjoying the kernel?** Star the [repo](https://github.com/{repo})
 
