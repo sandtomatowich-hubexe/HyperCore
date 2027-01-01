@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 REGISTRY = Path(os.environ.get("TOOLCHAIN_REGISTRY") or Path(__file__).resolve().parents[1] / "data" / "toolchains.json")
-KINDS = ("antman", "aosp", "tarball")
+KINDS = ("antman", "aosp", "tarball", "link-file", "kleaf")
 
 
 def load(path=None):
@@ -35,7 +35,7 @@ def problems(reg):
         kind = tc.get("kind")
         if kind not in KINDS:
             out.append(f"{tid}: kind must be one of {', '.join(KINDS)}")
-        elif kind == "aosp":
+        elif kind in ("aosp", "kleaf"):
             tpl = tc.get("url_template", "")
             if not tpl.startswith("https://") or "{clang}" not in tpl or "{ref}" not in tpl:
                 out.append(f"{tid}: url_template must be an https URL containing {{ref}} and {{clang}}")
@@ -47,7 +47,7 @@ def problems(reg):
                     out.append(f"{tid}.lines.{line}: ref must be an immutable tag (refs/tags/...) or a full commit SHA")
             if not tc.get("lines"):
                 out.append(f"{tid}: lines must list at least one kernel line")
-        elif kind == "tarball":
+        elif kind in ("tarball", "link-file"):
             if not str(tc.get("url", "")).startswith(("https://", "file://")):
                 out.append(f"{tid}: url must be an https URL")
     return out
@@ -59,14 +59,14 @@ def resolve(reg, tid, line):
     if tc is None:
         raise SystemExit(f"unknown toolchain '{tid}'. Available: {', '.join(reg.get('toolchains', {}))}")
     info = {"id": tid, "label": tc["label"], "kind": tc["kind"], "version": "", "url": "", "ref": "", "clang": ""}
-    if tc["kind"] == "aosp":
+    if tc["kind"] in ("aosp", "kleaf"):
         e = (tc.get("lines") or {}).get(line)
         if e is None:
             raise SystemExit(f"{tc['label']} has no entry for kernel line {line} in toolchains.json "
                              f"(listed: {', '.join(tc.get('lines', {})) or 'none'}). Pick another toolchain or add the entry")
         info.update(version=e["version"], ref=e["ref"], clang=e["clang"],
                     url=tc["url_template"].format(ref=e["ref"], clang=e["clang"]))
-    elif tc["kind"] == "tarball":
+    elif tc["kind"] in ("tarball", "link-file"):
         info["url"] = tc["url"]
     return info
 

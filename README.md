@@ -39,7 +39,7 @@ flowchart LR
 | Network | TCP BBRv3, with BBR as the default |
 | Memory | MGLRU, optional LZ4 + ZSTD and LZ4KD |
 | Extras | Baseband Guard, NTSync, DroidSpaces, NetHunter, NoMount, Re:Kernel |
-| Compilers | Neutron Clang (default) or AOSP Clang (6.1) |
+| Build systems | Make with Neutron (default), AOSP, Cirrus, WeebX or ZyC Clang; Kleaf (experimental, 6.1) |
 
 ## HyperCore patches
 
@@ -74,7 +74,7 @@ Push this repository to your account, then open **Actions → Kernel Builder →
 | Kernel | `KERNEL_VERSION` | `6.1` | Kernel line, or `All` |
 | Kernel | `KERNEL_EXACT_VERSION` | empty | Pin the Linux version: `6.1.180`, a commit SHA (7 to 40 hex characters), `latest-stable` or `latest-lts` (both scoped to the selected line). Empty keeps the branch default. See [Exact kernel version](docs/GUIDE.md#exact-kernel-version) |
 | Kernel | `LTO` | `thinLTO` | `fullLTO`, `thinLTO`, `noneLTO` or `All` |
-| Kernel | `TOOLCHAIN` | `neutron` | `neutron` or `aosp` |
+| Kernel | `TOOLCHAIN` | `neutron` | `neutron`, `aosp`, `cirrus`, `weebx`, `zyc` or `kleaf` |
 | Root | `BUILD_*` | varies | Which root variants to build |
 
 All options, variables, Telegram setup and troubleshooting are in the **[guide](docs/GUIDE.md)**.

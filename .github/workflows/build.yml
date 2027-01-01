@@ -73,12 +73,16 @@ on:
           - "All"
 
       TOOLCHAIN:
-        description: "Kernel · Toolchain"
+        description: "Kernel · Build system (make with a compiler, or kleaf)"
         default: "neutron"
         type: choice
         options:
           - "neutron"
           - "aosp"
+          - "cirrus"
+          - "weebx"
+          - "zyc"
+          - "kleaf"
 
       # ---- Root ----
       BUILD_VANILLA:

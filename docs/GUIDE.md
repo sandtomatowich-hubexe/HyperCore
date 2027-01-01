@@ -96,7 +96,7 @@ The Run workflow form lists the options in four groups. GitHub has no sections, 
 | Kernel | `KERNEL_EXACT_VERSION` | empty | Pin the Linux version: `6.1.180`, a commit SHA (7 to 40 hex characters), `latest-stable` or `latest-lts` (both scoped to the selected line). Empty keeps the branch default. See [Exact kernel version](#exact-kernel-version) |
 | Kernel | `ALLOW_UNVERIFIED` | off | Lets you choose a source that is not verified for the device. Never unlocks an unsupported source |
 | Kernel | `LTO` | `thinLTO` | `fullLTO`, `thinLTO` or `noneLTO`. Full LTO is the slowest and needs the most RAM |
-| Kernel | `TOOLCHAIN` | `neutron` | The compiler: `neutron` (Neutron clang, the latest build) or `aosp` (the Android clang of the kernel line, pinned to an AOSP tag). See [Toolchain](#toolchain) |
+| Kernel | `TOOLCHAIN` | `neutron` | The build system: `neutron`, `aosp`, `cirrus`, `weebx`, `zyc` (make with that clang) or `kleaf`. See [Toolchain](#toolchain) |
 | Root | `BUILD_VANILLA` | on | Vanilla and Vanilla+NoLTO |
 | Root | `BUILD_KSU` | on | KernelSU without SUSFS |
 | Root | `BUILD_KSU_SUSFS` | on | KernelSU with SUSFS, standard, Compat and NoDS |
@@ -227,6 +227,8 @@ choice that has no entry for a selected kernel line, before any build job starts
 |---|---|---|
 | `neutron` (default) | Neutron clang | Neutron's own installer, always the latest build |
 | `aosp` | AOSP clang of the kernel line | One Android prebuilt per line from `android.googlesource.com`, pinned to an immutable AOSP tag so the build is reproducible |
+| `cirrus`, `weebx`, `zyc` | Greenforce, WeebX and ZyC clang | The newest build upstream links to, so not reproducible |
+| `kleaf` | AOSP clang through Bazel (experimental) | The patched and configured tree is built in an AOSP Kleaf workspace. 6.1 only. Build stamp and driver version strings may differ from `make` builds |
 
 `aosp` has an entry for 6.1 only (`clang-r487747c`, clang 17.0.2, tag `android-14.0.0_r2`), the one pairing that was verified.
 Other lines are refused rather than guessed. To add a line or a compiler, add the entry to `data/toolchains.json` (kind `tarball`

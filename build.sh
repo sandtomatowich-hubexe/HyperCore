@@ -589,7 +589,11 @@ echo "::endgroup::"
 
 set -eo pipefail
 echo "::group::[*] Building kernel"
-make ${MAKE_ARGS[@]} CC="ccache clang" CXX="ccache clang++"
+if [ "${TOOLCHAIN_KIND:-}" = "kleaf" ]; then
+  kleaf_build
+else
+  make ${MAKE_ARGS[@]} CC="ccache clang" CXX="ccache clang++"
+fi
 echo "::endgroup::"
 verify_build_timestamp
 verify_identity

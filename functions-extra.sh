@@ -177,13 +177,23 @@ install_toolchain() {
             done
             TOOLCHAIN_SOURCE="https://github.com/Neutron-Toolchains/antman"
             ;;
-        aosp|tarball)
+        aosp|tarball|kleaf|link-file)
             dir="$WORKDIR/toolchain-$TC_ID"
             rm -rf "$dir"; mkdir -p "$dir"
+            if [ "$TC_KIND" = link-file ]; then
+                TC_URL="$(curl -fsSL --retry 3 "$TC_URL" | grep -om1 'https://[^[:space:]"]*')" || true
+            fi
+            [ -n "$TC_URL" ] || { error "No download address found for $TC_LABEL"; exit 1; }
             curl -fL --retry 3 -o "$archive" "$TC_URL" || { error "Could not download $TC_LABEL from $TC_URL"; exit 1; }
             tar -xzf "$archive" -C "$dir" || { error "Could not unpack $TC_LABEL from $TC_URL"; exit 1; }
             rm -f "$archive"
             CLANG_BIN="$dir/bin"
+            # some archives wrap everything in a top-level folder
+            if [ ! -e "$CLANG_BIN/clang" ]; then
+                local nested
+                nested="$(find "$dir" -mindepth 3 -maxdepth 4 -path '*/bin/clang' | head -n 1)"
+                [ -z "$nested" ] || CLANG_BIN="${nested%/clang}"
+            fi
             TOOLCHAIN_SOURCE="$TC_URL"
             ;;
         *) error "Unknown toolchain kind '$TC_KIND'"; exit 1 ;;
@@ -193,6 +203,7 @@ install_toolchain() {
         exit 1
     fi
     TOOLCHAIN_ID="$TC_ID"
+    TOOLCHAIN_KIND="$TC_KIND"
     TOOLCHAIN_LABEL="$TC_LABEL"
     TOOLCHAIN_VERSION="$("$CLANG_BIN/clang" --version 2>/dev/null | head -n 1 | sed -nE 's/.*clang version ([0-9]+(\.[0-9]+)*).*/\1/p')"
     # A downloaded prebuilt must be the compiler the registry names: otherwise the wrong archive was fetched
@@ -1423,4 +1434,46 @@ install_midorisu() {
     grep -q '^config KSU_SUSFS$' KernelSU/kernel/Kconfig || { error "KSU_SUSFS is missing from MidoriSU's Kconfig"; exit 1; }
     SUSFS_VERSION=$(grep -E '^#define SUSFS_VERSION' ./include/linux/susfs.h | cut -d' ' -f3 | sed 's/"//g')
     echo "SUSFS_VERSION=$SUSFS_VERSION" >> "$GITHUB_ENV"
+}
+
+# Experimental: build the already patched and configured tree with Kleaf (Bazel) instead of make. The Image, symbol
+# versions and System.map are copied to where the make build leaves them, so packaging and the KMI gate stay the same.
+kleaf_build() {
+    local ws="$WORKDIR/kleaf" repo_bin="$WORKDIR/repo" lto out canonical
+    case "${LTO:-thinLTO}" in fullLTO) lto=full ;; noneLTO) lto=none ;; *) lto=thin ;; esac
+    [ "${KSU_COMPAT:-false}" != "true" ] || lto=none
+
+    make "${MAKE_ARGS[@]}" savedefconfig || { error "savedefconfig failed"; exit 1; }
+
+    curl -fsSL --retry 3 -o "$repo_bin" https://storage.googleapis.com/git-repo-downloads/repo || { error "Could not download repo"; exit 1; }
+    chmod +x "$repo_bin"
+    mkdir -p "$ws"
+    git config --global user.email > /dev/null 2>&1 || git config --global user.email "ci@localhost"
+    git config --global user.name > /dev/null 2>&1 || git config --global user.name "hypercore-ci"
+    git config --global color.ui false
+    (
+        cd "$ws" || exit 1
+        "$repo_bin" init -q --depth=1 -u https://android.googlesource.com/kernel/manifest -b "common-${KERNEL_BRANCH}" < /dev/null &&
+        "$repo_bin" sync -q -c --no-tags --no-clone-bundle -j"$(nproc)"
+    ) || { error "Could not sync the Kleaf workspace for common-${KERNEL_BRANCH}"; exit 1; }
+
+    rm -rf "$ws/common"
+    cp -a "$KSRC" "$ws/common"
+    cp "$OUTDIR/defconfig" "$ws/common/arch/arm64/configs/gki_defconfig"
+
+    local args=(build --config=fast --notrim "--lto=$lto")
+    (
+        cd "$ws" || exit 1
+        # Kleaf rejects a defconfig its own compiler would write differently; adopt its canonical form once
+        if ! env -u JAVA_HOME tools/bazel "${args[@]}" //common:kernel_aarch64_config; then
+            canonical="$(find out -path '*/common/defconfig' | head -n 1)"
+            [ -n "$canonical" ] && cp "$canonical" common/arch/arm64/configs/gki_defconfig
+        fi
+        env -u JAVA_HOME tools/bazel "${args[@]}" //common:kernel_aarch64
+    ) || { error "Kleaf build failed"; exit 1; }
+
+    out="$ws/bazel-bin/common/kernel_aarch64"
+    mkdir -p "$OUTDIR/arch/arm64/boot"
+    cp -f "$out/Image" "$OUTDIR/arch/arm64/boot/Image" || { error "Kleaf produced no Image"; exit 1; }
+    cp -f "$out/Module.symvers" "$out/System.map" "$OUTDIR/" || { error "Kleaf output lacks Module.symvers or System.map"; exit 1; }
 }

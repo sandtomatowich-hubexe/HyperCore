@@ -62,7 +62,7 @@ class InputCompatibility(unittest.TestCase):
     def test_the_toolchain_input_defaults_to_todays_compiler(self):
         spec = form(load())["TOOLCHAIN"]
         self.assertEqual((spec["type"], spec["default"]), ("choice", "neutron"))
-        self.assertEqual(spec["options"], ["neutron", "aosp"])
+        self.assertEqual(spec["options"], ["neutron", "aosp", "cirrus", "weebx", "zyc", "kleaf"])
 
     def test_every_toolchain_option_exists_in_the_registry_and_the_other_way_round(self):
         import json

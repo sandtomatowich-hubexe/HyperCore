@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "_about": "Compilers the TOOLCHAIN workflow input can select. kind 'antman' installs Neutron clang with its own installer (always the latest build). kind 'aosp' downloads one Android clang prebuilt per kernel line from android.googlesource.com, pinned to an immutable AOSP tag, so the build is reproducible: url = url_template with {ref} and {clang} filled in. A kernel line that is not listed under 'lines' is refused before any build starts, instead of guessing a clang for it. To add a compiler, add an entry here (kind 'tarball' takes a plain 'url' for every line) and add its id to the TOOLCHAIN input options in build.yml; py/toolchain.py validates this file in CI.",
+  "_about": "Compilers the TOOLCHAIN workflow input can select. kind 'antman' installs Neutron clang with its own installer (always the latest build). kind 'aosp' downloads one Android clang prebuilt per kernel line from android.googlesource.com, pinned to an immutable AOSP tag, so the build is reproducible: url = url_template with {ref} and {clang} filled in. A kernel line that is not listed under 'lines' is refused before any build starts, instead of guessing a clang for it. To add a compiler, add an entry here (kind 'tarball' takes a plain 'url' for every line) and add its id to the TOOLCHAIN input options in build.yml; py/toolchain.py validates this file in CI. kind 'link-file' takes the first https address in a small upstream file; it follows upstream, so it is not reproducible. 'kleaf' builds with Bazel (experimental) and uses the AOSP clang for configuration.",
   "default": "neutron",
   "toolchains": {
     "neutron": {
@@ -13,7 +13,38 @@
       "kind": "aosp",
       "url_template": "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/{ref}/clang-{clang}.tar.gz",
       "lines": {
-        "6.1": {"clang": "r487747c", "version": "17.0.2", "ref": "refs/tags/android-14.0.0_r2"}
+        "6.1": {
+          "clang": "r487747c",
+          "version": "17.0.2",
+          "ref": "refs/tags/android-14.0.0_r2"
+        }
+      }
+    },
+    "cirrus": {
+      "label": "Cirrus Clang",
+      "kind": "link-file",
+      "url": "https://raw.githubusercontent.com/greenforce-project/greenforce_clang/main/get_latest_url.sh"
+    },
+    "weebx": {
+      "label": "WeebX Clang",
+      "kind": "link-file",
+      "url": "https://raw.githubusercontent.com/XSans0/WeebX-Clang/main/main/link.txt"
+    },
+    "zyc": {
+      "label": "ZyC Clang",
+      "kind": "link-file",
+      "url": "https://raw.githubusercontent.com/ZyCromerZ/Clang/main/Clang-main-link.txt"
+    },
+    "kleaf": {
+      "label": "Kleaf (AOSP)",
+      "kind": "kleaf",
+      "url_template": "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/{ref}/clang-{clang}.tar.gz",
+      "lines": {
+        "6.1": {
+          "clang": "r487747c",
+          "version": "17.0.2",
+          "ref": "refs/tags/android-14.0.0_r2"
+        }
       }
     }
   }
